@@ -62,7 +62,7 @@ If you'd rather do it by hand on a Mac:
 | Tool | What it's for | Install |
 |---|---|---|
 | Node.js 22+ | runs HyperFrames | `brew install node` |
-| HyperFrames (pinned) | draws the animations, renders the frames | `cd .claude/skills/youtube-edit && npm ci` (the exact version in its `package-lock.json`) |
+| HyperFrames (pinned) | draws the animations, renders the frames | `(cd .claude/skills/youtube-edit && npm ci)` (the exact version in its `package-lock.json`) |
 | Parakeet | writes down every word with its exact time | `npx --no-install --prefix .claude/skills/youtube-edit hyperframes models install parakeet` |
 | FFmpeg | cuts, joins and encodes the video | `brew install ffmpeg` |
 | Python 3 + numpy | the cutting and audio scripts | `python3 -m pip install numpy` |

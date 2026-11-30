@@ -31,7 +31,7 @@ cd "$SK/scripts" && python3 -m unittest tests.test_patch_cut                    
 cd "$SK/scripts" && python3 -m unittest tests.test_patch_cut.TestPatchCut.test_x  # one test
 
 # Environment check (also the install table in SKILL.md "Setup check")
-cd "$SK" && npm ci                                       # the pinned HyperFrames (package.json + lockfile)
+(cd "$SK" && npm ci)                                     # the pinned HyperFrames (package.json + lockfile)
 node -v && npx --no-install --prefix "$SK" hyperframes --version && npx --no-install --prefix "$SK" hyperframes doctor
 ffmpeg -version && python3 -c "import numpy" && auto-editor --version
 npx --no-install --prefix "$SK" hyperframes models install parakeet   # transcriber; always pass --engine parakeet

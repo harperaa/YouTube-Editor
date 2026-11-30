@@ -55,7 +55,7 @@ Claude installs the rest itself: FFmpeg (the tool that joins and encodes video),
 HyperFrames is pinned to one exact version (the skill folder's `package.json` and `package-lock.json`), so an update on npm can never slip into an unattended edit. Claude installs that version with `npm ci` in the skill folder. By hand, in Terminal from your project folder:
 
 ```bash
-cd .claude/skills/youtube-edit && npm ci && npx --no-install hyperframes --version   # prints the pinned version
+(cd .claude/skills/youtube-edit && npm ci && npx --no-install hyperframes --version)   # prints the pinned version
 ```
 
 Run `npm ci` there again after you update the skill.

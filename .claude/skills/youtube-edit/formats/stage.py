@@ -262,7 +262,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                     eid, j, '<i class="sk"></i>' * (3 + j % 2), '<i class="sk"></i>' * 3 if (it and it.get("value")) or e.get("values") else "")
                 full = ""
                 if it:
-                    val = it.get("value", "")
+                    val = esc(it.get("value", ""))
                     full = '<div class="lay" id="%s-r%d-f" style="opacity:0"><span><div class="t1">%s</div>%s</span><span class="val">%s</span></div>' % (
                         eid, j, esc(it["text"]), '<div class="t2">%s</div>' % esc(it["sub"]) if it.get("sub") else "", val)
                 rows.append('<div class="row glass" id="%s-r%d" style="top:%dpx;height:%dpx"%s>%s%s%s<div class="glowbox" id="%s-r%d-gl"></div></div>' % (

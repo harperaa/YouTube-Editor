@@ -1558,7 +1558,7 @@ for b in S.get("beats", []):
         tints = {"cyan": "var(--cyan)", "amber": "var(--amber)", "magenta": "var(--magenta)", "white": "#fff", "blue": "var(--blue)"}
         rows = ""
         for i, r in enumerate(b.get("results", [])[:4]):
-            sq = ('<div class="sr-sq" style="background:#fff"><img src="%s" alt="" /></div>' % aesc(r["logo"])) if r.get("logo") else '<div class="sr-sq" style="background:%s"></div>' % tints.get(r.get("color", "cyan"), r.get("color", "var(--cyan)"))
+            sq = ('<div class="sr-sq" style="background:#fff"><img src="%s" alt="" /></div>' % aesc(r["logo"])) if r.get("logo") else '<div class="sr-sq" style="background:%s"></div>' % aesc(tints.get(r.get("color", "cyan"), r.get("color", "var(--cyan)")))
             rows += ('<div class="glass sr-row" id="%s-r%d"><div class="inner" id="%s-ri%d">%s<div><div class="sr-t">%s</div>%s</div></div></div>'
                      % (bid, i, bid, i, sq, hesc(r["title"]), '<div class="sr-s">%s</div>' % hesc(r["sub"]) if r.get("sub") else ""))
         mag = '<svg viewBox="0 0 50 50"><circle class="ic" cx="21" cy="21" r="14"/><path class="ic" d="M31 31 L44 44"/></svg>'
@@ -2275,14 +2275,14 @@ page = """<!doctype html>
 %s
         tl.to({}, { duration: %.3f }, 0);
         window.__timelines = window.__timelines || {};
-        window.__timelines["%s"] = tl;
+        window.__timelines[%s] = tl;
       })();
     </script>
   </div>
 </body>
 </html>
-""" % (CSS, S["id"], D, aesc(S.get("video", "input-video.mp4")), D, "".join(html_parts), S.get("raw_html", ""), "".join(audio_parts),
-       GSAP_SRC, HELPERS, "\n        ".join(cam), "\n        ".join(js_parts), S.get("raw_js", ""), D, S["id"])
+""" % (CSS, aesc(S["id"]), D, aesc(S.get("video", "input-video.mp4")), D, "".join(html_parts), S.get("raw_html", ""), "".join(audio_parts),
+       GSAP_SRC, HELPERS, "\n        ".join(cam), "\n        ".join(js_parts), S.get("raw_js", ""), D, jsv(S["id"]))
 open(os.path.join(OUT, "index.html"), "w").write(page)
 open(os.path.join(OUT, "hyperframes.json"), "w").write(json.dumps({
     "$schema": "https://hyperframes.heygen.com/schema/hyperframes.json",

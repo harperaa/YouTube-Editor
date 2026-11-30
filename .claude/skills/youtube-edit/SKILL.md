@@ -32,7 +32,7 @@ runs the tests. Check again after updating HyperFrames or moving the skill.
 | Needs | Check | Install when missing |
 |---|---|---|
 | Node.js 22 or newer | `node -v` | nodejs.org, or `brew install node` |
-| HyperFrames CLI, pinned | `npx --no-install --prefix "$SK" hyperframes --version` prints the version in `$SK/package.json`, then `npx --no-install --prefix "$SK" hyperframes doctor` | `cd "$SK" && npm ci` (installs exactly the `package-lock.json` versions into `$SK/node_modules`); `doctor` lists anything else it wants |
+| HyperFrames CLI, pinned | `npx --no-install --prefix "$SK" hyperframes --version` prints the version in `$SK/package.json`, then `npx --no-install --prefix "$SK" hyperframes doctor` | `(cd "$SK" && npm ci)` (installs exactly the `package-lock.json` versions into `$SK/node_modules`); `doctor` lists anything else it wants |
 | FFmpeg and ffprobe | `ffmpeg -version` | `brew install ffmpeg` (Mac), `winget install ffmpeg` (Windows), the package manager (Linux) |
 | Python 3 with numpy | `python3 -c "import numpy"` | `python3 -m pip install numpy`; Homebrew's Python refuses that (PEP 668): `python3 -m pip install --user --break-system-packages numpy` |
 | auto-editor | `auto-editor --version` | `pip install auto-editor` or `brew install auto-editor` |

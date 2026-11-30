@@ -43,10 +43,18 @@ def tella_url_ok(u, extra=()):
     h = (p.hostname or "").lower().rstrip(".")
     return p.scheme == "https" and any(h == d or h.endswith("." + d) for d in TELLA_HOSTS + tuple(x.lower() for x in extra))
 
+def refuse(u, what=""):
+    sys.exit("refusing %s%s: not https on a Tella host (%s); --allow-host adds one" % (what, u.split("?")[0][:120], ", ".join(TELLA_HOSTS)))
+
+class TellaRedirects(urllib.request.HTTPRedirectHandler):     # a redirect is checked like any other URL before it is followed
+    def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+        if not tella_url_ok(newurl, args.allow_host): refuse(newurl, "redirect to ")
+        return super().redirect_request(req, fp, code, msg, hdrs, newurl)
+urllib.request.install_opener(urllib.request.build_opener(TellaRedirects))
+
 _fetch = get
 def get(u):
-    if not tella_url_ok(u, args.allow_host):
-        sys.exit("refusing %s: not https on a Tella host (%s); --allow-host adds one" % (u.split("?")[0][:120], ", ".join(TELLA_HOSTS)))
+    if not tella_url_ok(u, args.allow_host): refuse(u)
     return _fetch(u)
 
 master = get(url).decode()
@@ -76,6 +84,7 @@ def pull(rel, dest):
     return dest
 
 tmp = tempfile.mkdtemp(prefix="tella-pull-")
+import atexit, shutil; atexit.register(shutil.rmtree, tmp, True)   # the fragments are the recording: never leave them in the temp folder
 inputs = []
 if audio_uri: inputs.append(pull(audio_uri, os.path.join(tmp, "audio.bin")))
 if video_uri and not args.audio_only: inputs.append(pull(video_uri, os.path.join(tmp, "video.bin")))
