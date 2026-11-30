@@ -91,6 +91,20 @@ class StockSearch(unittest.TestCase):
         self.assertIn("--proto =https", read(os.path.join(d, "argv")))
         self.assertIn("key=SEKRETKEY123", read(os.path.join(d, "stdin")))
 
+    def test_download_url_follows_double_dash(self):
+        import subprocess, sys
+        from .helpers import SCRIPTS
+        d = scratch(self)
+        fake = write(os.path.join(d, "bin", "curl"), '#!/bin/sh\necho "$@" > "%s/argv"\n' % d)
+        os.chmod(fake, 0o755)
+        write(os.path.join(d, "shortlist-s.json"), [{"provider": "pexels", "id": 2, "url": "https://x/2.mp4", "page": None,
+              "author": "b", "licence": "Pexels License", "duration": 5, "width": 1920, "height": 1080}])
+        env = dict(os.environ, PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"])
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "stock-search.py"), "--slot", "s", "--out-dir", d,
+                            "--pick", "pexels:2"], capture_output=True, text=True, env=env, cwd=d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(read(os.path.join(d, "argv")).strip().endswith("-- https://x/2.mp4"), read(os.path.join(d, "argv")))
+
 
 class TellaPullSource(unittest.TestCase):
     def test_refuses_file_urls_in_a_playlist(self):

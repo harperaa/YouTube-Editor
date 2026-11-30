@@ -97,7 +97,7 @@ if a.pick:
     os.makedirs(os.path.join(a.out_dir, "raw"), exist_ok=True)
     dst = os.path.join(a.out_dir, "raw", "%s-%s.mp4" % (a.slot, pid))
     if not https(hit["url"]): sys.exit("%s: not an https URL in %s, refusing to fetch" % (a.pick, short))
-    subprocess.run(CURL + ["-L", "-o", dst, hit["url"]], check=True)
+    subprocess.run(CURL + ["-L", "-o", dst, "--", hit["url"]], check=True)   # "--": a URL is never read as an option
     rec_p = os.path.join(a.out_dir, "clips.json")
     rec = json.load(open(rec_p)) if os.path.exists(rec_p) else []
     rec = [r for r in rec if r["slot"] != a.slot] + [{"slot": a.slot, "file": dst, **{k: hit[k] for k in
@@ -135,7 +135,7 @@ thumbs = []
 for i, h in enumerate(hits[:12]):
     if not https(h.get("thumb")): continue
     p = os.path.join(a.out_dir, ".thumbs", "%s-%02d.jpg" % (a.slot, i)); os.makedirs(os.path.dirname(p), exist_ok=True)
-    if subprocess.run(CURL + ["-L", "-o", p, h["thumb"]]).returncode == 0: thumbs.append(p)
+    if subprocess.run(CURL + ["-L", "-o", p, "--", h["thumb"]]).returncode == 0: thumbs.append(p)
 if thumbs:
     cmd = ["ffmpeg", "-y", "-v", "error"]
     for p in thumbs: cmd += ["-i", p]
