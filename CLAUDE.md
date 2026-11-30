@@ -31,9 +31,10 @@ cd "$SK/scripts" && python3 -m unittest tests.test_patch_cut                    
 cd "$SK/scripts" && python3 -m unittest tests.test_patch_cut.TestPatchCut.test_x  # one test
 
 # Environment check (also the install table in SKILL.md "Setup check")
-node -v && npx hyperframes --version && npx hyperframes doctor
+(cd "$SK" && npm ci)                                     # the pinned HyperFrames (package.json + lockfile)
+node -v && "$SK/node_modules/.bin/hyperframes" --version && "$SK/node_modules/.bin/hyperframes" doctor
 ffmpeg -version && python3 -c "import numpy" && auto-editor --version
-npx hyperframes models install parakeet                  # transcriber; always pass --engine parakeet
+"$SK/node_modules/.bin/hyperframes" models install parakeet   # transcriber; always pass --engine parakeet
 ```
 
 Scripts are standalone CLIs (`python3 "$SK/scripts/<name>.py" --help`); none import each other except the tests. Two
@@ -59,7 +60,7 @@ fixes and moves on; the user reviews only the finished delivery and its `REPORT.
    `snap-beats.py` snapshots each beat; `gap-scan.py` checks long-form coverage density;
    `layout-check.py` runs `hyperframes check` at every beat's fully built moment (text outside its card or the frame).
    `finish-master.py` turns a composite into the two delivery masters (chapters, -14 LUFS, ducked music bed + no-music twin).
-3. **Render and verify.** `npx hyperframes render` to 4K, FFmpeg retags BT.709, `verify-render.py` checks black runs,
+3. **Render and verify.** `"$SK/node_modules/.bin/hyperframes" render` to 4K, FFmpeg retags BT.709, `verify-render.py` checks black runs,
    tags, bitrate, duration, A/V and clipped words (exit 1 on FAIL). `assemble.py` joins segment masters from
    `assembly.json` into one -14 LUFS 4K master with chapters. `window-patch.py` re-renders only a time window.
 
@@ -76,5 +77,10 @@ removes), `join-check.py` (a join transcribed as it plays), `transcribe-windows.
 - Formats marked `*` in the library are built and snapshot-tested but less used; DRAFT formats need the creator's yes
   on a snapshot before shipping, so the autonomous run never uses them. A new format needs a test under `scripts/tests/` and the seek-back check in Traps.
 - Timing values are seconds as floats in flat-cut time unless a script says otherwise; fps is 30.
+- HyperFrames is pinned in `$SK/package.json` + `package-lock.json` (`npm ci` there). Documented commands call
+  `"$SK/node_modules/.bin/hyperframes" …`; the scripts' `hf()` checks the install and its version, then runs it
+  through `npx --no-install --prefix "$SK"`. Bump the pin on purpose, after reading the changelog.
+- Storyboard text is escaped into the page by `compose.py` and the formats (`hesc`/`aesc`/`jsv`); only `raw_html`/`raw_js`
+  are raw.
 - numpy is required by `sync-tracks.py`, `tighten-cut.py`, `sliver.py`, `edge-audit.py`, `dead-air.py`.
 - Skills load at thread start: after changing `SKILL.md`, tell the user to open a new thread.

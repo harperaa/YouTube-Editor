@@ -25,6 +25,11 @@ Any element may carry "moves": [[dx, dy, t, dur]] (it travels) and "dim": t (it 
 spoken phrase) for beat-check.
 """
 import json
+from html import escape as _esc
+
+
+def _jsv(v):   # a storyboard string inside the page's inline <script>: no "</script>" that could close the block
+    return json.dumps(v).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 RGB = {"cyan": "10,240,240", "amber": "255,185,4", "magenta": "205,0,238", "white": "255,255,255", "dim": "255,255,255"}
 
@@ -59,7 +64,7 @@ def concept_beat(b, bid, t_in, t_out, icons):
 
     def text(eid, x, y, s, size, c, anchor="middle", mono=False, op=1.0):
         return ('<text id="%s" x="%.0f" y="%.0f" font-size="%d" fill="%s" text-anchor="%s"%s style="opacity:0">%s</text>'
-                % (eid, x, y, size, col(c, op), anchor, ' class="mono"' if mono else "", s))
+                % (eid, x, y, size, col(c, op), anchor, ' class="mono"' if mono else "", _esc(str(s), quote=False)))
 
     for i, e in enumerate(b.get("els", [])):
         k, eid = e["k"], "%s-%s" % (bid, e.get("id", "e%d" % i))
@@ -136,7 +141,7 @@ def concept_beat(b, bid, t_in, t_out, icons):
             svg.append('<g id="%s" style="opacity:0;transform-box:fill-box;transform-origin:50%% 50%%"><g transform="rotate(%d %.0f %.0f)">'
                        '<rect x="%.0f" y="%.0f" width="%.0f" height="%.0f" rx="18" fill="none" stroke="%s" stroke-width="7"/>'
                        '<text x="%.0f" y="%.0f" font-size="%d" fill="%s" text-anchor="middle">%s</text></g></g>'
-                       % (eid, e.get("rot", -8), e["x"], e["y"], e["x"] - tw / 2, e["y"] - size * 0.82, tw, size * 1.12, col(c), e["x"], e["y"] + size * 0.12, size, col(c), e["text"]))
+                       % (eid, e.get("rot", -8), e["x"], e["y"], e["x"] - tw / 2, e["y"] - size * 0.82, tw, size * 1.12, col(c), e["x"], e["y"] + size * 0.12, size, col(c), _esc(str(e["text"]), quote=False)))
             J("tl.fromTo('#%s', { opacity: 0, scale: 1.7 }, { opacity: 1, scale: 1, duration: 0.26, ease: 'back.out(2.2)' }, %.3f);" % (eid, at))
         elif k in ("check", "cross"):
             s = e.get("size", 70); x, y = e["x"], e["y"]
@@ -150,14 +155,14 @@ def concept_beat(b, bid, t_in, t_out, icons):
             fade(eid, at, 0)
             J("(function(){ var el = document.getElementById('%s'), p = { n: 0 }; tl.fromTo(p, { n: 0 }, { n: %s, duration: %.2f, ease: 'power1.out',"
               " onUpdate: function(){ el.textContent = %s + Math.round(p.n) + %s; } }, %.3f); })();"
-              % (eid, e["to"], e.get("dur", 1.0), json.dumps(e.get("prefix", "")), json.dumps(e.get("suffix", "")), at + 0.1))
+              % (eid, e["to"], e.get("dur", 1.0), _jsv(e.get("prefix", "")), _jsv(e.get("suffix", "")), at + 0.1))
         elif k == "term":        # a terminal window; each line types from its own proxy tween
             x, y, w, h = e["x"], e["y"], e["w"], e["h"]
             svg.append('<rect id="%s-o" class="st" pathLength="1" x="%.0f" y="%.0f" width="%.0f" height="%.0f" rx="16" stroke="%s" style="stroke-dasharray:1;stroke-dashoffset:1"/>' % (eid, x, y, w, h, col("white", 0.8)))
             draw(eid + "-o", at, 0.5)
             for j, (ln, ts) in enumerate(e["lines"]):
                 lid = "%s-ln%d" % (eid, j)
-                svg.append('<text id="%s" x="%.0f" y="%.0f" font-size="%d" fill="%s" class="mono" data-full="%s"></text>' % (lid, x + 34, y + 70 + j * 54, e.get("size", 34), col(e.get("color", "white")), ln.replace('"', "&quot;")))
+                svg.append('<text id="%s" x="%.0f" y="%.0f" font-size="%d" fill="%s" class="mono" data-full="%s"></text>' % (lid, x + 34, y + 70 + j * 54, e.get("size", 34), col(e.get("color", "white")), _esc(str(ln), quote=True)))
                 J("(function(){ var el = document.getElementById('%s'), s = el.getAttribute('data-full'), p = { n: 0 }; el.textContent = '';"
                   " tl.fromTo(p, { n: 0 }, { n: s.length, duration: %.2f, ease: 'none', onUpdate: function(){ el.textContent = s.slice(0, Math.floor(p.n)); } }, %.3f); })();"
                   % (lid, max(0.4, len(ln) * 0.045), float(ts)))
@@ -172,7 +177,7 @@ def concept_beat(b, bid, t_in, t_out, icons):
                            '<path class="st" d="M%.0f %.0f h220 a110 40 0 0 1 -220 0z" stroke="%s" style="stroke-width:4"/>'
                            '<text x="%.0f" y="%.0f" font-size="%d" fill="%s" text-anchor="middle">%s</text></g>'
                            % (eid, side, sx, cy, sx - 100, cy + 150, sx, cy, sx + 100, cy + 150, col("white", 0.7), sx - 110, cy + 150, col(sc),
-                              sx, cy + 250, e.get("lsize", 44), col(sc), lab))
+                              sx, cy + 250, e.get("lsize", 44), col(sc), _esc(str(lab), quote=False)))
             draw(eid + "-post", at, 0.5)
             J("tl.fromTo('#%s-beam, #%s-lp, #%s-rp', { opacity: 0 }, { opacity: 1, duration: 0.4, ease: 'power2.out' }, %.3f);" % (eid, eid, eid, at + 0.3))
             import math
@@ -204,7 +209,7 @@ def concept_beat(b, bid, t_in, t_out, icons):
 
     title = ""
     if b.get("title"):
-        title = '<div class="cn-title" id="%s-title">%s</div>' % (bid, b["title"])
+        title = '<div class="cn-title" id="%s-title">%s</div>' % (bid, _esc(str(b["title"]), quote=False))
         J("tl.fromTo('#%s-title', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, %.3f);" % (bid, float(b.get("title_at", t_in + 0.1))))
     J("tl.fromTo('#%s-panel', { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.35, ease: 'power2.out' }, %.3f);" % (bid, t_in))
     inner = ('<div class="cut"><div class="gridbg"></div><div class="cn-panel" id="%s-panel"></div>%s<svg class="cn-svg" viewBox="0 0 1920 1080">%s</svg></div>'

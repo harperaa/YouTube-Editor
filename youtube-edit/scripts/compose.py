@@ -10,7 +10,7 @@ vignette + grain (17), description pointer (11), camera moves, and the one earne
 
 Usage:
   python3 compose.py --spec videos/<p>/storyboard.json --out videos/<p>/public --shared videos/<p>/../_shared
-  (then: npx hyperframes check <out>; snapshot every beat; render)
+  (then: "$SK/node_modules/.bin/hyperframes" check <out>; snapshot every beat; render)
   --shared (optional) is a folder of reusable assets: img/** (subfolders kept) is copied to <out>/img, sfx/* files to <out>/sfx;
   an asset edited since the last build is copied again
   (sfx/pop.mp3 for a logo "pop", sfx/typing.mp3 for a search "sound"). The DM Sans fonts come from the skill's own
@@ -103,7 +103,11 @@ Positions: tl = left:70 top:96 (desk framing, clears the mic), tr = right:70 top
 import argparse, json, os, re, shutil, glob, math, struct, sys
 from html import escape as _esc
 
-hesc = lambda s: _esc(s, quote=False)
+# Storyboard text is data, never markup: hesc() for element content, aesc() for an attribute value, jsv() for a value inside
+# the page's inline <script> (json.dumps leaves "</script>" alone). raw_html / raw_js are the escape hatches, raw on purpose.
+hesc = lambda s: _esc(str(s), quote=False)
+aesc = lambda s: _esc(str(s), quote=True)
+jsv = lambda v: json.dumps(v).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--spec", required=True)
@@ -691,7 +695,7 @@ def attr_anchor(anchor):
     """'-' marks a beat that is deliberately not tied to a spoken word (beat-check skips it)."""
     if anchor == "-":
         return ' data-unanchored="1"'
-    return ' data-anchor="%s"' % anchor.replace('"', "&quot;") if anchor else ""
+    return ' data-anchor="%s"' % aesc(anchor) if anchor else ""   # a raw ">" ends beat-check's tag parse
 
 def reveal_item(sel, t, gap):
     """open a collapsed list item at t: it was in layout (and in the card's width) from the first frame, hidden"""
@@ -762,7 +766,7 @@ def icon_svg(name, size=None):
 
 def em_spans(text, em):
     ws = text.split(" ")
-    return " ".join('<span class="em">%s</span>' % w if i in set(em or []) else w for i, w in enumerate(ws))
+    return " ".join('<span class="em">%s</span>' % hesc(w) if i in set(em or []) else hesc(w) for i, w in enumerate(ws))
 
 def image_size(path):
     """(width, height) of a PNG or JPEG without extra libraries."""
@@ -794,7 +798,7 @@ def smooth_path(pts):
     return d
 
 def fmt_value(v, prefix="", suffix="", decimals=0):
-    return "%s%s%s" % (prefix, ("{:,.%df}" % int(decimals)).format(v), suffix)
+    return hesc("%s%s%s" % (prefix, ("{:,.%df}" % int(decimals)).format(v), suffix))
 
 CURSOR_SVG = ('<svg class="cursor" id="%s" viewBox="0 0 24 24" style="left:0;top:0"><path d="M5.2 2.6 L5.2 20.8 L9.9 16.6 L13 23 L16.3 21.4 L13.2 15.3 L19.4 15.3 Z" '
               'fill="#1c1c1c" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/></svg>')
@@ -816,7 +820,7 @@ def scene_label(bid, b, t_out):
         return ""
     em = set(b.get("label_em", []))
     ws = b["label"].split(" ")
-    spans = " ".join('<span class="em">%s</span>' % w if i in em else w for i, w in enumerate(ws))
+    spans = " ".join('<span class="em">%s</span>' % hesc(w) if i in em else hesc(w) for i, w in enumerate(ws))
     t = float(b.get("label_at", b["in"]))
     js("tl.fromTo('#%s-label', { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, %.3f);" % (bid, t))
     js("tl.to('#%s-label', { opacity: 0, duration: 0.3, ease: 'power2.in' }, %.3f);" % (bid, t_out - 0.34))
@@ -838,7 +842,7 @@ for ti, tag in enumerate(S.get("tags") or ([S["tag"]] if S.get("tag") else [])):
         pips = '<span class="pip now"></span>'
     pos = POS.get(tag.get("pos", "tr"), POS["tr"])
     inner = ('<div class="glass tag" id="%s-glass" style="%s"><div class="inner" id="%s-inner"><div class="pips">%s</div><div class="label">%s</div></div></div>'
-             % (tid, pos, tid, pips, tag["label"]))
+             % (tid, pos, tid, pips, hesc(tag["label"])))
     html_parts.append(host(tid, tag["in"], tag["out"], track, inner, tag.get("anchor", "")))
     track += 1
     js("glassIn('#%s-glass', %.3f, { y: -22 });" % (tid, tag["in"]))
@@ -866,7 +870,7 @@ for b in S.get("beats", []):
     if t == "line":
         cls = "lower" + (" amber" if b.get("color") == "amber" else "") + (" shine" if b.get("shimmer") else "")
         em = ",".join(str(i) for i in b.get("em", []))
-        inner = '<div class="%s" id="%s" data-text="%s" data-em="%s"></div>' % (cls, bid, b["text"].replace('"', "&quot;"), em)
+        inner = '<div class="%s" id="%s" data-text="%s" data-em="%s"></div>' % (cls, bid, aesc(b["text"]), em)
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         js("lowerIn('%s', %.3f);" % (bid, t_in + 0.05))
         if b.get("shimmer"):    # 16. one cyan light band travels the line, twice, once the words have landed
@@ -879,7 +883,7 @@ for b in S.get("beats", []):
         js("tl.set('#host-%s .lower', { opacity: 0 }, %.3f);" % (bid, t_out - 0.01))
     elif t == "logo":
         pos = POS.get(b.get("pos", "tl"), POS["tl"])
-        inner = '<div class="glass logo-plate" id="%s-glass" style="%s"><div class="inner" id="%s-inner"><img src="%s" alt="" /></div></div>' % (bid, pos, bid, b["src"])
+        inner = '<div class="glass logo-plate" id="%s-glass" style="%s"><div class="inner" id="%s-inner"><img src="%s" alt="" /></div></div>' % (bid, pos, bid, aesc(b["src"]))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         js("glassIn('#%s-glass', %.3f, { x: %d });" % (bid, t_in, -40 if b.get("pos", "tl") == "tl" else 40))
         js("tl.fromTo('#%s-inner', { opacity: 0 }, { opacity: 1, duration: 0.36 }, %.3f);" % (bid, t_in + 0.04))
@@ -892,8 +896,8 @@ for b in S.get("beats", []):
     elif t == "list":
         pos = POS.get(b.get("pos", "tl"), POS["tl"])
         mark = CHECK_SVG if b.get("marker") == "check" else '<div class="d"></div>'
-        items = "".join('<div class="item" id="%s-i%d"%s>%s<div class="t">%s</div></div>' % (bid, i, item_attrs(it), mark, it[0]) for i, it in enumerate(b["items"]))
-        eyebrow = ('<div class="eyebrow"%s>%s</div>' % (' style="font-size:%dpx"' % int(b["eyebrow_size"]) if b.get("eyebrow_size") else "", b["eyebrow"])) if b.get("eyebrow") else ""
+        items = "".join('<div class="item" id="%s-i%d"%s>%s<div class="t">%s</div></div>' % (bid, i, item_attrs(it), mark, hesc(it[0])) for i, it in enumerate(b["items"]))
+        eyebrow = ('<div class="eyebrow"%s>%s</div>' % (' style="font-size:%dpx"' % int(b["eyebrow_size"]) if b.get("eyebrow_size") else "", hesc(b["eyebrow"]))) if b.get("eyebrow") else ""
         extra = "min-width:%dpx;" % int(b["width"]) if b.get("width") else ""   # a minimum: the card still grows to its longest item
         sz = ' style="font-size:%dpx"' % int(b["size"]) if b.get("size") else ""
         items = items.replace('<div class="t">', '<div class="t"%s>' % sz)
@@ -911,7 +915,7 @@ for b in S.get("beats", []):
         js("tl.set('#%s-inner', { opacity: 0 }, %.3f);" % (bid, t_out - 0.10))
     elif t == "bullets":
         mark = CHECK_SVG if b.get("marker") == "check" else '<div class="d"></div>'
-        items = "".join('<div class="b" id="%s-b%d"%s>%s<div class="t">%s</div></div>' % (bid, i, item_attrs(it), mark, it[0]) for i, it in enumerate(b["items"]))
+        items = "".join('<div class="b" id="%s-b%d"%s>%s<div class="t">%s</div></div>' % (bid, i, item_attrs(it), mark, hesc(it[0])) for i, it in enumerate(b["items"]))
         inner = '<div class="scrim" id="%s-scrim"></div><div class="bullets" id="%s-bullets">%s</div>' % (bid, bid, items)
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         rel = float(b.get("release", t_out - 0.55))
@@ -928,7 +932,7 @@ for b in S.get("beats", []):
         js("tl.set('#%s-bullets .b, #%s-scrim', { opacity: 0 }, %.3f);" % (bid, bid, t_out - 0.01))
     elif t == "chip":
         ws = b["text"].split(" "); em = set(b.get("em", []))
-        spans = " ".join('<span class="em">%s</span>' % w if i in em else w for i, w in enumerate(ws))
+        spans = " ".join('<span class="em">%s</span>' % hesc(w) if i in em else hesc(w) for i, w in enumerate(ws))
         inner = '<div class="chip" id="%s-chip"><div class="inner" id="%s-inner">%s</div></div>' % (bid, bid, spans)
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         js("tl.fromTo('#%s-chip', { backgroundColor: 'rgba(17,17,17,0)', y: 18 }, { backgroundColor: '%s', y: 0, duration: 0.40, ease: 'power2.out' }, %.3f);" % (bid, CHIP_BG, t_in))
@@ -946,7 +950,7 @@ for b in S.get("beats", []):
     elif t == "pointer":
         lead, emt = b.get("text", "Everything is"), b.get("em_text", "linked in the description")   # e.g. "Grab the" + "free template below"
         inner = ('<div class="glass pointer" id="%s-glass"><div class="inner" id="%s-inner"><div class="txt">%s <span class="em">%s</span></div>'
-                 '<div class="chev"><span></span><span></span><span></span></div></div></div>' % (bid, bid, lead, emt))
+                 '<div class="chev"><span></span><span></span><span></span></div></div></div>' % (bid, bid, hesc(lead), hesc(emt)))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         js("glassIn('#%s-glass', %.3f, { y: 24 });" % (bid, t_in))
         js("tl.fromTo('#%s-inner', { opacity: 0 }, { opacity: 1, duration: 0.36 }, %.3f);" % (bid, t_in + 0.04))
@@ -959,14 +963,14 @@ for b in S.get("beats", []):
     elif t == "site":
         # 4b. full-screen site cutaway: real capture, bare domain in the pill, slow drift, optional scroll for a full-page capture
         inner = ('<div class="cut"><div class="site"><div class="chrome"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>'
-                 '<div class="url">%s</div></div><div class="pagewrap"><img class="page" id="%s-page" data-layout-allow-overflow src="%s" alt="" /></div></div></div>' % (b["domain"], bid, b["src"]))
+                 '<div class="url">%s</div></div><div class="pagewrap"><img class="page" id="%s-page" data-layout-allow-overflow src="%s" alt="" /></div></div></div>' % (hesc(b["domain"]), bid, aesc(b["src"])))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         hold = t_out - t_in
         js("tl.fromTo('#%s-page', { scale: 1.0, y: 0 }, { scale: 1.06, y: %d, duration: %.3f, ease: '%s' }, %.3f);" % (bid, -int(b.get("scroll", 0)), hold, "power1.inOut" if b.get("scroll") else "none", t_in))
         transition(b, t_in, t_out)
     elif t == "grid":
         # the channel's own thumbnails in a 3x2 grid; the oversized cursor enters from below, walks to one, clicks, the tile reacts
-        tiles = "".join('<div class="tile" id="%s-t%d"><img src="%s" alt="" /><div class="ring"></div></div>' % (bid, i, src) for i, src in enumerate(b["images"][:6]))
+        tiles = "".join('<div class="tile" id="%s-t%d"><img src="%s" alt="" /><div class="ring"></div></div>' % (bid, i, aesc(src)) for i, src in enumerate(b["images"][:6]))
         inner = '<div class="cut"><div class="gridbg"></div><div class="tgrid">%s</div>%s%s</div>' % (tiles, CURSOR_SVG % (bid + "-cur"), "")
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         js("tl.fromTo('#host-%s .tile', { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out', stagger: 0.06 }, %.3f);" % (bid, t_in))
@@ -1060,7 +1064,7 @@ for b in S.get("beats", []):
             bars = "".join('<div class="bar" id="%s-b%d" style="left:%dpx; top:%dpx; width:%dpx;"></div>' % (bid, i, x, y, w) for i, (x, y, w) in enumerate([(330, 236, 360), (330, 282, 520), (64, 380, 700), (64, 426, 560), (64, 500, 300)]))
             inner_scene = ('<div class="scene"><div class="card" id="%s-card"><div class="band"></div><div class="avatar">%s</div><div class="ring" id="%s-ring"></div>%s'
                            '<div class="logo"><img src="%s" alt="" /></div><div class="shine" id="%s-shine"></div></div>%s</div>'
-                           % (bid, avatar, bid, bars, b.get("logo", "img/linkedin.svg"), bid,
+                           % (bid, avatar, bid, bars, aesc(b.get("logo", "img/linkedin.svg")), bid,
                               "".join('<div class="sparkle" id="%s-s%d" style="left:%dpx; top:%dpx;"></div>' % (bid, i, x, y) for i, (x, y) in enumerate([(520, 250), (760, 230), (740, 470), (500, 500)]))))
             t0 = steps.get("card", t_in + 0.2); th = steps.get("headshot", t0 + 2.0)
             js("tl.fromTo('#%s-card', { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' }, %.3f);" % (bid, t0))
@@ -1093,7 +1097,7 @@ for b in S.get("beats", []):
                        '<div class="b3-win"><div class="b3-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><div class="url">%s</div></div>'
                        '<div class="b3-view"><div class="b3-scroll" id="%s-scroll"><img src="%s" alt="" />%s</div></div>'
                        '<div class="b3-sheen" id="%s-sheen"></div></div></div></div>'
-                       % (bid, b["domain"], bid, b["src"], call, bid))
+                       % (bid, hesc(b["domain"]), bid, aesc(b["src"]), call, bid))
         label = scene_label(bid, b, t_out)
         html_parts.append(host(bid, t_in, t_out, track, '<div class="cut"><div class="gridbg"></div>%s%s</div>' % (inner_scene, label), anchor))
         settle = 1.0
@@ -1130,10 +1134,10 @@ for b in S.get("beats", []):
                           '<div class="fb-bar"><span class="fb-dot" style="background:#FF5F57"></span><span class="fb-dot" style="background:#FEBC2E"></span>'
                           '<span class="fb-dot" style="background:#28C840"></span><div class="fb-url">%s</div></div>'
                           '<div class="fb-view%s"><img id="%s-p%d" src="%s" alt="" /></div></div>'
-                          % (bid, i, w, h, -w // 2 + int(s * gap), -h // 2 - lift, dom, " contain" if fit == "contain" else "", bid, i, src))
+                          % (bid, i, w, h, -w // 2 + int(s * gap), -h // 2 - lift, hesc(dom), " contain" if fit == "contain" else "", bid, i, aesc(src)))
                 continue
             cards += ('<div class="fan-card%s" id="%s-c%d" style="width:%dpx;height:%dpx;left:%dpx;top:%dpx"><img src="%s" alt="" /></div>'
-                      % (" phone" if ph else "", bid, i, w, h, -w // 2 + int(s * gap), -h // 2 - lift, src))
+                      % (" phone" if ph else "", bid, i, w, h, -w // 2 + int(s * gap), -h // 2 - lift, aesc(src)))
         inner_scene = '<div class="fan-stage"><div class="fan-rig" id="%s-rig">%s</div></div>' % (bid, cards)
         label = scene_label(bid, b, t_out)
         html_parts.append(host(bid, t_in, t_out, track, '<div class="cut"><div class="gridbg"></div>%s%s</div>' % (inner_scene, label), anchor))
@@ -1161,7 +1165,7 @@ for b in S.get("beats", []):
         tiles = ""
         for i, it in enumerate(items):
             tiles += ('<div class="glass st-tile%s" id="%s-t%d"><div class="inner" id="%s-ti%d"><div class="st-num" id="%s-n%d">%s</div><div class="st-lab">%s</div></div></div>'
-                      % (" em" if i in em else "", bid, i, bid, i, bid, i, fmt_value(0, it.get("prefix", ""), it.get("suffix", ""), it.get("decimals", 0)), it["label"]))
+                      % (" em" if i in em else "", bid, i, bid, i, bid, i, fmt_value(0, it.get("prefix", ""), it.get("suffix", ""), it.get("decimals", 0)), hesc(it["label"])))
         if stack:
             pos = POS.get(b.get("pos", "tr"), POS["tr"])
             inner = '<div class="st-stack" style="%s">%s</div>' % (pos, tiles)
@@ -1178,7 +1182,7 @@ for b in S.get("beats", []):
             js("glassIn('#%s-t%d', %.3f, { y: 30 });" % (bid, i, ta))
             js("tl.fromTo('#%s-ti%d', { opacity: 0 }, { opacity: 1, duration: 0.36 }, %.3f);" % (bid, i, ta + 0.04))
             js("countUp('#%s-n%d', %s, %.3f, %.2f, %s, %s, %d);" % (bid, i, it["value"], ta + 0.1, float(it.get("dur", 1.1)),
-               json.dumps(it.get("prefix", "")), json.dumps(it.get("suffix", "")), int(it.get("decimals", 0))))
+               jsv(it.get("prefix", "")), jsv(it.get("suffix", "")), int(it.get("decimals", 0))))
             if stack:
                 js("tl.to('#%s-ti%d', { opacity: 0, duration: 0.28, ease: 'power2.in' }, %.3f);" % (bid, i, t_out - 0.38))
                 js("glassOut('#%s-t%d', %.3f, 0.33);" % (bid, i, t_out - 0.34))
@@ -1199,18 +1203,18 @@ for b in S.get("beats", []):
             extra_svg = ('<path class="gr-area" id="%s-area" d="%s L%.1f %.1f L%.1f %.1f Z"/>' % (bid, d, pts[-1][0], H, pts[0][0], H)
                          + "".join('<circle class="gr-pt" id="%s-pt%d" cx="%.1f" cy="%.1f" r="9"/>' % ((bid, i) + p) for i, p in enumerate(pts[:-1])))
             if b.get("badge"):
-                badge = '<div class="gr-badge" id="%s-badge" style="left:%.0fpx;top:%.0fpx">%s</div>' % (bid, pts[-1][0], pts[-1][1] - 22, b["badge"])
+                badge = '<div class="gr-badge" id="%s-badge" style="left:%.0fpx;top:%.0fpx">%s</div>' % (bid, pts[-1][0], pts[-1][1] - 22, hesc(b["badge"]))
         pos = POS.get(b.get("pos", "tr"), POS["tr"])
         inner = ('<div class="glass gr" id="%s-glass" style="%s"><div class="inner" id="%s-inner"><div class="gr-eye">%s</div>'
                  '<div class="gr-num" id="%s-num">%s</div>%s<div class="gr-plot"><div class="gr-bars" id="%s-bars">%s</div>'
                  '<svg viewBox="0 0 %d %d" preserveAspectRatio="none">%s<path class="gr-line" id="%s-line" d="%s"/><circle class="gr-dot" id="%s-dot" cx="%.1f" cy="%.1f" r="11"/></svg>%s</div></div></div>'
-                 % (bid, pos, bid, b.get("eyebrow", ""), bid, fmt_value(0, b.get("prefix", ""), b.get("suffix", ""), b.get("decimals", 0)),
-                    '<div class="gr-sub">%s</div>' % b["sub"] if b.get("sub") else "", bid, bars, W, H, extra_svg, bid, d, bid, pts[-1][0], pts[-1][1], badge))
+                 % (bid, pos, bid, hesc(b.get("eyebrow", "")), bid, fmt_value(0, b.get("prefix", ""), b.get("suffix", ""), b.get("decimals", 0)),
+                    '<div class="gr-sub">%s</div>' % hesc(b["sub"]) if b.get("sub") else "", bid, bars, W, H, extra_svg, bid, d, bid, pts[-1][0], pts[-1][1], badge))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         tc = float(b.get("count_at", t_in + 0.35)); tb = float(b.get("bars_at", tc + 0.3)); tln = float(b.get("line_at", tb + 0.45))
         js("glassIn('#%s-glass', %.3f, { x: %d });" % (bid, t_in, -40 if b.get("pos", "tr") == "tl" else 40))
         js("tl.fromTo('#%s-inner', { opacity: 0 }, { opacity: 1, duration: 0.36 }, %.3f);" % (bid, t_in + 0.04))
-        js("countUp('#%s-num', %s, %.3f, %.2f, %s, %s, %d);" % (bid, b["value"], tc, float(b.get("dur", 1.2)), json.dumps(b.get("prefix", "")), json.dumps(b.get("suffix", "")), int(b.get("decimals", 0))))
+        js("countUp('#%s-num', %s, %.3f, %.2f, %s, %s, %d);" % (bid, b["value"], tc, float(b.get("dur", 1.2)), jsv(b.get("prefix", "")), jsv(b.get("suffix", "")), int(b.get("decimals", 0))))
         js("tl.fromTo('#%s-bars .gr-bar', { scaleY: 0 }, { scaleY: 1, duration: 0.5, ease: 'power2.out', stagger: 0.08 }, %.3f);" % (bid, tb))
         LD = 1.4 if morph else 0.9      # the morph's line draws at an even pace, like the reference (1.5 s of a 2.2 s transform)
         if morph:   # (tuned to the reference motion) bars thin to stems one after another, each point appears as the line
@@ -1236,7 +1240,7 @@ for b in S.get("beats", []):
             frac = max(0.012, 0.8 * float(r["value"]) / top)      # the longest bar stops at 80% so its value fits
             html_rows += ('<div class="bc-row%s" id="%s-r%d"><div class="bc-lab">%s</div><div class="bc-track"><div class="bc-fill" id="%s-f%d" style="width:%.2f%%"></div>'
                           '<div class="bc-val" id="%s-v%d" style="left:%.2f%%">%s</div></div></div>'
-                          % (" hi" if r.get("hi") else "", bid, i, r["label"], bid, i, frac * 100, bid, i, frac * 100, r.get("text", str(r["value"]))))
+                          % (" hi" if r.get("hi") else "", bid, i, hesc(r["label"]), bid, i, frac * 100, bid, i, frac * 100, hesc(r.get("text", str(r["value"])))))
         title = '<div class="st-title" id="%s-title" style="top:150px">%s</div>' % (bid, em_spans(b["title"], b.get("em"))) if b.get("title") else ""
         top_px = 300 if b.get("title") else 250
         inner = '<div class="cut"><div class="gridbg"></div>%s<div class="bc" style="top:%dpx">%s</div>%s</div>' % (title, top_px + (4 - len(rows)) * 45, html_rows, scene_label(bid, b, t_out))
@@ -1258,9 +1262,9 @@ for b in S.get("beats", []):
         for i, s in enumerate(steps):
             x = x0 + i * (NW + GAP)
             icon = ('<svg viewBox="0 0 64 64"><path class="ic" d="%s"/></svg>' % ICONS[s["icon"]]) if s.get("icon") in ICONS else ""
-            sub = '<div class="pl-sub">%s</div>' % s["sub"] if s.get("sub") else ""
+            sub = '<div class="pl-sub">%s</div>' % hesc(s["sub"]) if s.get("sub") else ""
             nodes += ('<div class="glass pl-node" id="%s-n%d" style="left:%dpx"><div class="inner" id="%s-ni%d"><div class="pl-num">%02d</div>%s<div class="pl-lab">%s</div>%s</div></div>'
-                      % (bid, i, x, bid, i, i + 1, icon, s["label"], sub))
+                      % (bid, i, x, bid, i, i + 1, icon, hesc(s["label"]), sub))
             if i:
                 lx = x - GAP + 12
                 links += '<div class="pl-link" id="%s-l%d" style="left:%dpx;width:%dpx"></div><div class="pl-run" id="%s-p%d" style="left:%dpx"></div>' % (bid, i, lx, GAP - 24, bid, i, lx)
@@ -1301,10 +1305,10 @@ for b in S.get("beats", []):
             x2, y2 = cx + (RX * math.cos(a)) * 0.74, cy + (RY * math.sin(a)) * 0.74
             lines += '<line class="hb-spoke" id="%s-s%d" x1="%.0f" y1="%.0f" x2="%.0f" y2="%.0f"/>' % (bid, i, x1, y1, x2, y2)
             pills += ('<div class="glass hb-pill" id="%s-p%d" style="left:%.0fpx;top:%.0fpx;translate:-50%% -50%%"><div class="inner" id="%s-pi%d">%s</div></div>'
-                      % (bid, i, px, py, bid, i, sp[0]))
+                      % (bid, i, px, py, bid, i, hesc(sp[0])))
         svg = ('<svg class="hb-svg" viewBox="0 0 1920 1080">%s<circle class="hb-ring" id="%s-ring" cx="%d" cy="%d" r="164" transform="rotate(-90 %d %d)"/></svg>'
                % (lines, bid, cx, cy, cx, cy))
-        center = '<div class="glass hb-c" id="%s-c"><div class="inner" id="%s-ci">%s</div></div>' % (bid, bid, b["center"])
+        center = '<div class="glass hb-c" id="%s-c"><div class="inner" id="%s-ci">%s</div></div>' % (bid, bid, hesc(b["center"]))
         title = '<div class="pl-title" id="%s-title" style="top:90px">%s</div>' % (bid, em_spans(b["title"], b.get("em"))) if b.get("title") else ""
         inner = '<div class="cut"><div class="gridbg"></div>%s%s%s%s%s</div>' % (title, svg, center, pills, scene_label(bid, b, t_out))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
@@ -1334,7 +1338,7 @@ for b in S.get("beats", []):
         toks = ""
         for i, tk in enumerate(b["terms"]):
             style = tk[2] if len(tk) > 2 else ("op" if tk[0] in ("+", "=", "-", "x", "×", "→", "/") else "")
-            toks += '<span class="tk %s" id="%s-k%d">%s</span>' % (style, bid, i, tk[0])
+            toks += '<span class="tk %s" id="%s-k%d">%s</span>' % (aesc(style), bid, i, hesc(tk[0]))
         where = "bottom:80px;" if b.get("pos", "bottom") == "bottom" else "top:96px;"
         inner = '<div class="glass eq" id="%s-glass" style="%s"><div class="inner">%s</div></div>' % (bid, where, toks)
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
@@ -1352,7 +1356,7 @@ for b in S.get("beats", []):
         cells = ""
         for i, s in enumerate(slots):
             cls = "wl-slot" + (" done" if i < filled and i != now else "")
-            cells += '<div class="%s" id="%s-s%d"><div class="n">%02d</div><div class="fill"></div><div class="t">%s</div></div>' % (cls, bid, i, i + 1, s)
+            cells += '<div class="%s" id="%s-s%d"><div class="n">%02d</div><div class="fill"></div><div class="t">%s</div></div>' % (cls, bid, i, i + 1, hesc(s))
         thread = '<div class="wl-thread" id="%s-thread"></div>' % bid if b.get("recap") else ""
         inner = '<div class="glass wl" id="%s-glass"><div class="inner" id="%s-inner">%s%s</div></div>' % (bid, bid, cells, thread)
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
@@ -1375,8 +1379,8 @@ for b in S.get("beats", []):
         # 3c. glass pop-out (a left glass pop-out, on our 3b move): the footage pushes right, a light glass panel
         # carries a short title and the items on the left, each on its word. The camera releases after the panel leaves.
         mark = CHECK_SVG if b.get("marker") == "check" else '<div class="d"></div>'
-        items = "".join('<div class="item" id="%s-i%d"%s>%s<div class="t">%s</div></div>' % (bid, i, item_attrs(it), mark, it[0]) for i, it in enumerate(b["items"]))
-        ttl = '<div class="ttl">%s</div>' % b["title"] if b.get("title") else ""
+        items = "".join('<div class="item" id="%s-i%d"%s>%s<div class="t">%s</div></div>' % (bid, i, item_attrs(it), mark, hesc(it[0])) for i, it in enumerate(b["items"]))
+        ttl = '<div class="ttl">%s</div>' % hesc(b["title"]) if b.get("title") else ""
         inner = '<div class="glass po" id="%s-glass"><div class="inner" id="%s-inner">%s%s</div></div>' % (bid, bid, ttl, items)
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         rel = float(b.get("release", t_out - 0.3))
@@ -1421,7 +1425,7 @@ for b in S.get("beats", []):
                 pulses += '<div class="fl-pulse pay" id="%s-U%d"></div>' % (bid, i)
         def node(nid, x, y, label):
             return ('<div class="glass fl-node" id="%s" style="left:%dpx;top:%dpx"><div class="fl-ring" id="%s-r"></div><div class="inner" id="%s-i"><span class="dot" id="%s-d"></span><span class="lab">%s</span></div></div>'
-                    % (nid, x, y, nid, nid, nid, label))
+                    % (nid, x, y, nid, nid, nid, hesc(label)))
         nodes = node(bid + "-src", SX, 540, src["label"]) + "".join(node("%s-o%d" % (bid, i), MX, y, o["label"]) for i, (o, y) in enumerate(zip(outs, ys)))
         if res:
             nodes += node(bid + "-res", RX, 540, res["label"])
@@ -1484,10 +1488,10 @@ for b in S.get("beats", []):
                 lo, hi = min(spark), max(spark); rng = (hi - lo) or 1.0
                 pts = " L".join("%.1f %.1f" % (i * 664.0 / (len(spark) - 1), 100 - (v - lo) / rng * 90) for i, v in enumerate(spark))
                 spark_svg = '<svg class="dz-spark" viewBox="0 0 664 110"><path id="%s-spark" d="M%s"/></svg>' % (bid, pts)
-            delta = '<div class="dz-delta">%s</div>' % card["delta"] if card.get("delta") else ""
+            delta = '<div class="dz-delta">%s</div>' % hesc(card["delta"]) if card.get("delta") else ""
             card_html = ('<div class="glass dz-card" id="%s-card"><div class="inner" id="%s-ci"><div class="dz-top"><div class="dz-lab">%s</div>%s</div>'
                          '<div class="dz-num" id="%s-num">%s</div>%s</div></div>'
-                         % (bid, bid, card["label"], delta, bid, fmt_value(0, card.get("prefix", ""), card.get("suffix", ""), card.get("decimals", 0)), spark_svg))
+                         % (bid, bid, hesc(card["label"]), delta, bid, fmt_value(0, card.get("prefix", ""), card.get("suffix", ""), card.get("decimals", 0)), spark_svg))
         br = '<div class="dz-br" id="%s-br" style="left:%.0fpx;top:%.0fpx;width:%.0fpx;height:%.0fpx"><span class="a"></span><span class="b"></span><span class="c"></span><span class="d"></span></div>' % (bid, sx, sy, sw, sh)
         leads = ""
         if card:      # dashed leaders: the tile's corners to the lifted card's corners, so the eye follows the lift
@@ -1498,7 +1502,7 @@ for b in S.get("beats", []):
             leads = ('<svg class="dz-leads" id="%s-leads" viewBox="0 0 1920 1080">%s</svg>'
                      % (bid, "".join('<line x1="%.0f" y1="%.0f" x2="%d" y2="%d"/>' % pr for pr in pairs)))
         inner = ('<div class="cut"><div class="gridbg"></div><div class="dz-layer" id="%s-layer"><img class="dz-img" src="%s" alt="" style="left:%.0fpx;top:%.0fpx;width:%.0fpx;height:%.0fpx" /></div>'
-                 '<div class="dz-dim" id="%s-dim"></div>%s%s%s%s</div>' % (bid, b["src"], ox, oy, dw, dh, bid, br, leads, card_html, scene_label(bid, b, t_out)))
+                 '<div class="dz-dim" id="%s-dim"></div>%s%s%s%s</div>' % (bid, aesc(b["src"]), ox, oy, dw, dh, bid, br, leads, card_html, scene_label(bid, b, t_out)))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         tf = float(b.get("find_at", t_in + 0.9)); tlift = float(b.get("lift_at", tf + 1.6))
         js("tl.fromTo('#%s-layer', { x: 0, y: 50, scale: 1 }, { x: 0, y: 0, scale: 1, duration: 0.6, ease: 'power2.out' }, %.3f);" % (bid, t_in))
@@ -1512,7 +1516,7 @@ for b in S.get("beats", []):
                " { x: 0, y: 0, scale: 1, backgroundColor: 'rgba(255,255,255,0.18)', borderColor: 'rgba(255,255,255,0.58)', boxShadow: '0 24px 80px rgba(0,0,0,0.38)', duration: 1.0, ease: 'power3.inOut' }, %.3f);"
                % (bid, sx + sw / 2 - 960, sy + sh / 2 - 540, max(0.15, min(sw / 760.0, sh / 420.0)), tlift))
             js("tl.fromTo('#%s-ci', { opacity: 0 }, { opacity: 1, duration: 0.45 }, %.3f);" % (bid, tlift + 0.35))
-            js("countUp('#%s-num', %s, %.3f, 1.1, %s, %s, %d);" % (bid, card["value"], tlift + 0.5, json.dumps(card.get("prefix", "")), json.dumps(card.get("suffix", "")), int(card.get("decimals", 0))))
+            js("countUp('#%s-num', %s, %.3f, 1.1, %s, %s, %d);" % (bid, card["value"], tlift + 0.5, jsv(card.get("prefix", "")), jsv(card.get("suffix", "")), int(card.get("decimals", 0))))
             if card.get("spark") and len(card["spark"]) > 1:
                 js("(function(){ var p = document.getElementById('%s-spark'); var L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L;"
                    " tl.to(p, { strokeDashoffset: 0, duration: 0.9, ease: 'power2.inOut' }, %.3f); })();" % (bid, tlift + 0.7))
@@ -1528,8 +1532,8 @@ for b in S.get("beats", []):
         # `hyperframes check` fails the scene with 12 content_overlap errors
         def rows_html(cls):
             return "".join('<div class="ln-row %s"><span data-layout-allow-overlap>%s</span><span class="v" data-layout-allow-overlap>%s</span></div>'
-                           % (cls, r[0], r[1]) for r in rows)
-        ttl = '<div class="ln-ttl">%s</div>' % b["title"] if b.get("title") else ""
+                           % (cls, hesc(r[0]), hesc(r[1])) for r in rows)
+        ttl = '<div class="ln-ttl">%s</div>' % hesc(b["title"]) if b.get("title") else ""
         lens = ('<div class="ln-lens" id="%s-lens"><div class="ln-win" id="%s-win"><div class="ln-fr c">%s</div><div class="ln-fr m">%s</div><div class="ln-sharp">%s</div></div>'
                 '<div class="ln-hl"></div></div>' % (bid, bid, rows_html(""), rows_html(""), rows_html("")))
         inner = ('<div class="cut"><div class="gridbg"></div><div class="glass ln-card" id="%s-glass"><div class="inner" id="%s-inner">%s'
@@ -1554,13 +1558,13 @@ for b in S.get("beats", []):
         tints = {"cyan": "var(--cyan)", "amber": "var(--amber)", "magenta": "var(--magenta)", "white": "#fff", "blue": "var(--blue)"}
         rows = ""
         for i, r in enumerate(b.get("results", [])[:4]):
-            sq = ('<div class="sr-sq" style="background:#fff"><img src="%s" alt="" /></div>' % r["logo"]) if r.get("logo") else '<div class="sr-sq" style="background:%s"></div>' % tints.get(r.get("color", "cyan"), r.get("color", "var(--cyan)"))
+            sq = ('<div class="sr-sq" style="background:#fff"><img src="%s" alt="" /></div>' % aesc(r["logo"])) if r.get("logo") else '<div class="sr-sq" style="background:%s"></div>' % aesc(tints.get(r.get("color", "cyan"), r.get("color", "var(--cyan)")))
             rows += ('<div class="glass sr-row" id="%s-r%d"><div class="inner" id="%s-ri%d">%s<div><div class="sr-t">%s</div>%s</div></div></div>'
-                     % (bid, i, bid, i, sq, r["title"], '<div class="sr-s">%s</div>' % r["sub"] if r.get("sub") else ""))
+                     % (bid, i, bid, i, sq, hesc(r["title"]), '<div class="sr-s">%s</div>' % hesc(r["sub"]) if r.get("sub") else ""))
         mag = '<svg viewBox="0 0 50 50"><circle class="ic" cx="21" cy="21" r="14"/><path class="ic" d="M31 31 L44 44"/></svg>'
         inner = ('<div class="cut"><div class="gridbg"></div><div class="sr"><div class="glass sr-bar" id="%s-bar">%s<span class="sr-ph" id="%s-ph">%s</span>'
                  '<span class="sr-q" id="%s-q"></span><span class="sr-caret" id="%s-caret"></span></div><div class="sr-res">%s</div></div>%s</div>'
-                 % (bid, mag, bid, b.get("placeholder", "Search"), bid, bid, rows, scene_label(bid, b, t_out)))
+                 % (bid, mag, bid, hesc(b.get("placeholder", "Search")), bid, bid, rows, scene_label(bid, b, t_out)))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         js("glassIn('#%s-bar', %.3f, { y: 20 });" % (bid, t_in))
         js("tl.fromTo('#%s-bar', { width: 520 }, { width: 1200, duration: 0.55, ease: 'power3.inOut' }, %.3f);" % (bid, t_in + 0.2))   # the pill opens, then it types (the reference order)
@@ -1569,7 +1573,7 @@ for b in S.get("beats", []):
         js("tl.set('#%s-caret', { opacity: 1 }, %.3f);" % (bid, ta))
         # typing from one proxy (a tl.set per letter leaves the first letter behind on a backward seek; this reverts cleanly)
         js("(function(){ var el = document.getElementById('%s-q'), Q = %s, o = { n: 0 }; var put = function () { el.textContent = Q.slice(0, Math.floor(o.n)); };"
-           " put(); tl.fromTo(o, { n: 0 }, { n: Q.length + 0.999, duration: %.3f, ease: 'none', immediateRender: false, onUpdate: put }, %.3f); })();" % (bid, json.dumps(q), len(q) / cps, ta))
+           " put(); tl.fromTo(o, { n: 0 }, { n: Q.length + 0.999, duration: %.3f, ease: 'none', immediateRender: false, onUpdate: put }, %.3f); })();" % (bid, jsv(q), len(q) / cps, ta))
         t_done = ta + len(q) / cps
         if b.get("sound"):
             audio_parts.append('    <audio id="sfx-typing-%s" src="sfx/typing.mp3" data-start="%.3f" data-duration="%.2f" data-track-index="%d" data-volume="0.24"></audio>\n' % (bid, ta, len(q) / cps + 0.1, audio_track))
@@ -1584,7 +1588,7 @@ for b in S.get("beats", []):
         # it swells (neighbours make room) and a white tooltip names it. The whole scene is one pure function of time.
         items = b["items"][:7]; n = len(items)
         xs = [960 + (i - (n - 1) / 2.0) * 148 for i in range(n)]
-        icons = "".join('<div class="dk-ic" id="%s-i%d"><img src="%s" alt="" /></div>' % (bid, i, it[0]) for i, it in enumerate(items))
+        icons = "".join('<div class="dk-ic" id="%s-i%d"><img src="%s" alt="" /></div>' % (bid, i, aesc(it[0])) for i, it in enumerate(items))
         title = '<div class="fx-title" id="%s-title" style="top:250px">%s</div>' % (bid, em_spans(b["title"], b.get("em"))) if b.get("title") else ""
         inner = ('<div class="cut"><div class="gridbg"></div>%s<div class="glass dk-bar" id="%s-bar" style="width:%dpx"></div>'
                  '<svg class="dk-svg" viewBox="0 0 1920 1080"><path id="%s-curve" d=""/><circle id="%s-run" r="5" cx="0" cy="718"/></svg>%s<div class="dk-tip" id="%s-tip"></div>%s%s</div>'
@@ -1620,7 +1624,7 @@ for b in S.get("beats", []):
           var drv = { t: %.3f }; frame(drv.t);
           tl.fromTo(drv, { t: %.3f }, { t: %.3f, duration: %.3f, ease: 'none', immediateRender: false, onUpdate: function () { frame(drv.t); } }, %.3f); })();"""
            % (json.dumps([round(x, 1) for x in xs]), json.dumps([[round(k[0], 3), round(k[1], 1), round(k[2], 1)] for k in keys]),
-              json.dumps([it[1] for it in items]), json.dumps([float(it[2]) for it in items]), bid, bid, bid, bid, bid, t_in, t_in, t_out, t_out - t_in, t_in))
+              jsv([it[1] for it in items]), json.dumps([float(it[2]) for it in items]), bid, bid, bid, bid, bid, t_in, t_in, t_out, t_out - t_in, t_in))
         transition(b, t_in, t_out)
     elif t == "masktitle":
         # 35. masked title, full-frame chapter card (a "masked type" reveal): the word stands as an
@@ -1634,8 +1638,8 @@ for b in S.get("beats", []):
                '<text x="960" y="%d" text-anchor="middle" class="mt-t mt-o" style="font-size:%dpx">%s</text>'
                '<g clip-path="url(#%s-clip)"><rect id="%s-fill" x="0" y="%d" width="1920" height="330" fill="%s"/></g>'
                '<g id="%s-edge"><line x1="%.0f" y1="%d" x2="%.0f" y2="%d" class="mt-edge"/><rect x="%.0f" y="%d" width="16" height="16" rx="4" class="mt-hd"/></g></svg>'
-               % (bid, base, size, word, base, size, word, bid, bid, bot_y, fill, bid, x0, bot_y, x1, bot_y, x1 - 8, bot_y - 8))
-        eye = '<div class="mt-eye" id="%s-eye">%s</div>' % (bid, b["eyebrow"]) if b.get("eyebrow") else ""
+               % (bid, base, size, hesc(word), base, size, hesc(word), bid, bid, bot_y, aesc(fill), bid, x0, bot_y, x1, bot_y, x1 - 8, bot_y - 8))
+        eye = '<div class="mt-eye" id="%s-eye">%s</div>' % (bid, hesc(b["eyebrow"])) if b.get("eyebrow") else ""
         sub = ('<div class="mt-subm"><div class="mt-sub" id="%s-sub" data-layout-allow-overflow>%s</div></div><div class="mt-rule2"></div>' % (bid, em_spans(b["sub"], b.get("sub_em")))) if b.get("sub") else ""
         inner = '<div class="cut"><div class="gridbg"></div><div class="mt">%s%s%s</div></div>' % (eye, svg, sub)
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
@@ -1661,7 +1665,7 @@ for b in S.get("beats", []):
                  '<div class="meta"><div class="ttl">%s</div><div class="tm" id="%s-tm">%s / %s</div></div>'
                  '<div class="track"><div class="fillx" id="%s-fill"></div><div class="knob" id="%s-knob"></div></div></div>'
                  '<div class="pv-fly" id="%s-fly" style="%s:254px"><div class="disc" id="%s-disc"></div><span class="ptri" id="%s-ptri"></span><span class="pz" id="%s-pz"><i></i><i></i></span></div></div>'
-                 % (bid, pos, bid, b.get("label", "Watch this next"), bid, b["thumb"], b["title"], bid, mm(total * p0), mm(total), bid, bid, bid, side, bid, bid, bid))
+                 % (bid, pos, bid, hesc(b.get("label", "Watch this next")), bid, aesc(b["thumb"]), hesc(b["title"]), bid, mm(total * p0), mm(total), bid, bid, bid, side, bid, bid, bid))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         tm = float(b.get("morph_at", t_in + 1.2))
         js("glassIn('#%s-glass', %.3f, { y: -20 });" % (bid, t_in))
@@ -1693,7 +1697,7 @@ for b in S.get("beats", []):
         W = 1920 if full else (1280 if lab else 1500); N = int(b.get("slats", 7)); sw = W / float(N)
         slats = "".join('<div class="im-slat" style="left:%.1fpx;width:%.1fpx"></div>' % (i * sw, sw + 1.5) for i in range(N))
         inner = ('<div class="cut"><div class="gridbg"></div><div class="im-frame%s"><img id="%s-img" src="%s" alt="" />%s</div>%s</div>'
-                 % (" full" if full else (" lab" if lab else ""), bid, b["src"], slats, scene_label(bid, b, t_out)))
+                 % (" full" if full else (" lab" if lab else ""), bid, aesc(b["src"]), slats, scene_label(bid, b, t_out)))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         tr_ = float(b.get("reveal_at", t_in + 0.35))
         js("tl.fromTo('#host-%s .im-slat', { scaleX: 1 }, { scaleX: 0, duration: 1.1, ease: 'power3.inOut', stagger: 0.12 }, %.3f);" % (bid, tr_))
@@ -1727,10 +1731,10 @@ for b in S.get("beats", []):
         for k in reversed(range(n)):
             L = lays[k]
             if L.get("src"):
-                card = '<div class="ly-card"><img src="%s" alt="" /></div>' % L["src"]
+                card = '<div class="ly-card"><img src="%s" alt="" /></div>' % aesc(L["src"])
             else:
                 bg, blks = fake(k % 3); card = '<div class="ly-card" style="%s">%s</div>' % (bg, blks)
-            ws += '<div class="ly-w" id="%s-w%d">%s<div class="ly-lab" id="%s-l%d" style="top:%dpx"><span class="d"></span>%s</div></div>' % (bid, k, card, bid, k, -250 + 200 * k, L["label"])
+            ws += '<div class="ly-w" id="%s-w%d">%s<div class="ly-lab" id="%s-l%d" style="top:%dpx"><span class="d"></span>%s</div></div>' % (bid, k, card, bid, k, -250 + 200 * k, hesc(L["label"]))
         title = '<div class="fx-title" id="%s-title" style="top:70px">%s</div>' % (bid, em_spans(b["title"], b.get("em"))) if b.get("title") else ""
         inner = '<div class="cut"><div class="gridbg"></div>%s<div class="ly-stage"><div class="ly-rig" id="%s-rig">%s</div></div>%s</div>' % (title, bid, ws, scene_label(bid, b, t_out))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
@@ -1770,14 +1774,14 @@ for b in S.get("beats", []):
             at = float(nd.get("at", t_in))
             a_attr = (' data-at="%.3f"%s' % (at, attr_anchor(nd["anchor"]))) if nd.get("anchor") else ""
             style = "left:%.0fpx;top:%.0fpx" % (x, y)
-            lab = '<div class="wd-lab">%s</div>' % nd["label"] if nd.get("label") else ""
-            sub = '<div class="wd-sub">%s</div>' % nd["sub"] if nd.get("sub") else ""
+            lab = '<div class="wd-lab">%s</div>' % hesc(nd["label"]) if nd.get("label") else ""
+            sub = '<div class="wd-sub">%s</div>' % hesc(nd["sub"]) if nd.get("sub") else ""
             ic = icon_svg(nd.get("icon"))
             glass = k in ("card", "pill", "orb", "stat")
             if k == "card":
                 if nd.get("w") or nd.get("h"):
                     style += ";width:%dpx;height:%dpx" % (nd.get("w", 300), nd.get("h", 300))
-                no = '<div class="wd-no">%s</div>' % nd["no"] if nd.get("no") else ""
+                no = '<div class="wd-no">%s</div>' % hesc(nd["no"]) if nd.get("no") else ""
                 body = no + ic + lab + sub
             elif k == "pill":
                 body = ic + lab
@@ -1797,22 +1801,22 @@ for b in S.get("beats", []):
                 nodes_html += ('<div class="wd-n wd-hex" id="%s" style="%s;height:200px"%s><svg class="hx" viewBox="0 0 200 200"><polygon id="%s-poly" points="%s"/></svg>%s%s</div>'
                                % (eid, style, a_attr, eid, pts, ic, lab))
             elif k == "text":
-                nodes_html += ('<div class="wd-n wd-text" id="%s" style="%s;font-size:%dpx"%s>%s</div>' % (eid, style, int(nd.get("size", 160)), a_attr, nd.get("label", "")))
+                nodes_html += ('<div class="wd-n wd-text" id="%s" style="%s;font-size:%dpx"%s>%s</div>' % (eid, style, int(nd.get("size", 160)), a_attr, hesc(nd.get("label", ""))))
             elif k == "img":
                 nodes_html += ('<div class="wd-n wd-img" id="%s" style="%s;width:%dpx;height:%dpx"%s><img src="%s" alt="" /></div>'
-                               % (eid, style, int(nd.get("w", 640)), int(nd.get("h", 360)), a_attr, nd["src"]))
+                               % (eid, style, int(nd.get("w", 640)), int(nd.get("h", 360)), a_attr, aesc(nd["src"])))
             else:
                 raise SystemExit("world node kind %r: card | pill | orb | hex | stat | text | img" % k)
             if not glass:
                 node_js.append("tl.fromTo('#%s', { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.4, ease: 'power2.out' }, %.3f);" % (eid, at))
             if k == "stat":
-                node_js.append("countUp('#%s-v', %s, %.3f, 1.1, %s, %s, %d);" % (eid, nd.get("value", 0), at + 0.3, json.dumps(nd.get("prefix", "")), json.dumps(nd.get("suffix", "")), int(nd.get("decimals", 0))))
+                node_js.append("countUp('#%s-v', %s, %.3f, 1.1, %s, %s, %d);" % (eid, nd.get("value", 0), at + 0.3, jsv(nd.get("prefix", "")), jsv(nd.get("suffix", "")), int(nd.get("decimals", 0))))
                 node_js.append("tl.to('#%s-f', { scaleX: %.3f, duration: 1.1, ease: 'power2.out' }, %.3f);" % (eid, float(nd.get("bar", 0.5)), at + 0.3))
                 if nd.get("to"):       # [value, t, bar]: the number moves on (51 -> 93) and the bar with it
                     v2, t2 = nd["to"][0], float(nd["to"][1])
                     if t2 < at + 1.45:        # the first count and bar take 1.1 s from at + 0.3: never two tweens on one property
                         print("WARN world %s: stat 'to' at %.2f moved to %.2f, after the first count lands" % (bid, t2, at + 1.45)); t2 = at + 1.45
-                    node_js.append("countFromTo('#%s-v', %s, %s, %.3f, 1.0, %s, %s, %d);" % (eid, nd.get("value", 0), v2, t2, json.dumps(nd.get("prefix", "")), json.dumps(nd.get("suffix", "")), int(nd.get("decimals", 0))))
+                    node_js.append("countFromTo('#%s-v', %s, %s, %.3f, 1.0, %s, %s, %d);" % (eid, nd.get("value", 0), v2, t2, jsv(nd.get("prefix", "")), jsv(nd.get("suffix", "")), int(nd.get("decimals", 0))))
                     if len(nd["to"]) > 2:
                         node_js.append("tl.to('#%s-f', { scaleX: %.3f, duration: 1.0, ease: 'power2.out' }, %.3f);" % (eid, float(nd["to"][2]), t2))
             if nd.get("lit") is not None:     # the node turns on: cyan border and glow (amber for a risk, magenta for the payoff)
@@ -1868,11 +1872,11 @@ for b in S.get("beats", []):
             w_ = b["window"]
             back_html += ('<div class="wd-win" id="%s-win" style="left:%dpx;top:%dpx;width:%dpx;height:%dpx"><div class="bar"><span class="dot r"></span>'
                           '<span class="dot y"></span><span class="dot g"></span><span class="wt">%s</span></div></div>'
-                          % (bid, w_["x"], w_["y"], w_["w"], w_["h"], w_.get("title", "")))
+                          % (bid, w_["x"], w_["y"], w_["w"], w_["h"], hesc(w_.get("title", ""))))
             node_js.append("tl.fromTo('#%s-win', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' }, %.3f);" % (bid, float(w_.get("at", t_in))))
         if b.get("dock"):
             dk = b["dock"]
-            tiles = "".join('<div class="tile"><img src="%s" alt="" /></div>' % src for src in dk["items"][:8])
+            tiles = "".join('<div class="tile"><img src="%s" alt="" /></div>' % aesc(src) for src in dk["items"][:8])
             back_html += '<div class="wd-dock" id="%s-dock" style="left:%dpx;top:%dpx">%s</div>' % (bid, dk["x"], dk["y"], tiles)
             node_js.append("tl.fromTo('#%s-dock', { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power2.out' }, %.3f);" % (bid, float(dk.get("at", t_in))))
         title = '<div class="fx-title" id="%s-title">%s</div>' % (bid, em_spans(b["title"], b.get("em"))) if b.get("title") else ""
@@ -1908,8 +1912,8 @@ for b in S.get("beats", []):
         cxs = [x0 + i * (CW + GAP) + CW / 2.0 for i in range(n)]
         cam = lambda i: (960 - Z * cxs[i], 540 - Z * 540)
         cards_html = "".join('<div class="glass dq-card" id="%s-c%d" style="left:%.0fpx"><div class="inner" id="%s-ci%d"><div class="no">%d</div>%s<div class="ttl">%s</div></div></div>'
-                             % (bid, i, x0 + i * (CW + GAP), bid, i, i + 1, icon_svg(c_.get("icon")), c_["title"]) for i, c_ in enumerate(cards))
-        head = '<div class="dq-head" id="%s-head">%s</div>' % (bid, b["head"]) if b.get("head") else ""
+                             % (bid, i, x0 + i * (CW + GAP), bid, i, i + 1, icon_svg(c_.get("icon")), hesc(c_["title"])) for i, c_ in enumerate(cards))
+        head = '<div class="dq-head" id="%s-head">%s</div>' % (bid, hesc(b["head"])) if b.get("head") else ""
         inner = '<div class="cut"><div class="gridbg"></div><div class="dq-cam" id="%s-cam" data-layout-allow-overflow>%s%s</div>%s</div>' % (bid, head, cards_html, scene_label(bid, b, t_out))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         k = now - 1
@@ -1959,7 +1963,7 @@ for b in S.get("beats", []):
             side = "row" if layout == "row" else ("l" if layout == "left" else ("r" if layout == "right" else ("l" if i % 2 == 0 else "r")))
             badge = '<div class="x" id="%s-x%d">&times;</div>' % (bid, i) if it.get("mark") == "x" else ""
             cols[side].append('<div class="glass pls %s" id="%s-p%d" style="visibility:hidden"%s><div class="inner" id="%s-pi%d">%s<span class="t">%s</span></div>%s</div>'
-                              % (it.get("tone", ""), bid, i, item_attrs([it["text"], it["at"], it.get("anchor", it["text"])]), bid, i, icon_svg(it.get("icon")), it["text"], badge))
+                              % (aesc(it.get("tone", "")), bid, i, item_attrs([it["text"], it["at"], it.get("anchor", it["text"])]), bid, i, icon_svg(it.get("icon")), hesc(it["text"]), badge))
             it["side"] = side
         body = ""
         if cols["l"]:
@@ -1992,7 +1996,7 @@ for b in S.get("beats", []):
             else:
                 msgs.append({"from": m[0], "text": m[1], "at": float(m[2]), "anchor": m[3] if len(m) > 3 else "-"})
         bub = "".join('<div class="ch-b %s" id="%s-m%d"%s>%s</div>' % ("me" if m.get("from") == "me" else "them", bid, i,
-                      item_attrs([m["text"], m["at"], m.get("anchor", "-")]), m["text"]) for i, m in enumerate(msgs))
+                      item_attrs([m["text"], m["at"], m.get("anchor", "-")]), hesc(m["text"])) for i, m in enumerate(msgs))
         if frame == "float":
             side = "r" if b.get("pos", "tl") == "tr" else "l"
             body = '<div class="ch-float %s" style="%s">%s</div>' % (side, "right:70px" if side == "r" else "left:70px", bub)
@@ -2001,7 +2005,7 @@ for b in S.get("beats", []):
             ph = " phone" if frame == "phone" else ""
             body = ('<div class="cut"><div class="gridbg"></div><div class="ch-win%s" id="%s-win"><div class="bar"><div class="av">%s</div><div class="nm">%s</div></div>'
                     '<div class="ch-view" id="%s-view" data-layout-allow-overflow><div class="ch-list" id="%s-list" data-layout-allow-overflow>%s</div></div></div>%s</div>'
-                    % (ph, bid, icon_svg(b.get("icon", "user")), b.get("name", "Client"), bid, bid, bub, scene_label(bid, b, t_out)))
+                    % (ph, bid, icon_svg(b.get("icon", "user")), hesc(b.get("name", "Client")), bid, bid, bub, scene_label(bid, b, t_out)))
             html_parts.append(host(bid, t_in, t_out, track, body, anchor))
             js("tl.fromTo('#%s-win', { opacity: 0, y: 40, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: 'power2.out' }, %.3f);" % (bid, t_in))
             # the window grows with the thread (a card sized for messages that have not arrived is dead space), then the thread
@@ -2055,7 +2059,7 @@ for b in S.get("beats", []):
                       for k_, mk in enumerate(marks))
         inner = ('<div class="dc-doc%s"><div class="dc-chrome"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><div class="url">%s</div></div>'
                  '<div class="dc-wrap"><div class="dc-pg" id="%s-pg" data-layout-allow-overflow data-layout-allow-occlusion>%s%s</div></div>%s%s</div>'
-                 % (" dark" if b.get("theme") == "dark" else "", b.get("domain", ""), bid, col(False), col(True), anc, scene_label(bid, b, t_out)))
+                 % (" dark" if b.get("theme") == "dark" else "", hesc(b.get("domain", "")), bid, col(False), col(True), anc, scene_label(bid, b, t_out)))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         vb = bid.replace("-", "_")
         # where passage k sits on the page, and the page transform that brings it to frame centre at zoom Z (clamped to the page)
@@ -2090,7 +2094,7 @@ for b in S.get("beats", []):
         # 1.04 drift). For screen recordings, archive footage, and AI b-roll shots (the AI b-roll route in SKILL.md).
         # Optional over it: a caption ("label") or a glass checklist top-left ("items"), on a host above the video.
         html_parts.append('    <video class="cutaway-video clip" id="%s" src="%s" muted playsinline data-start="%.3f" data-duration="%.3f" data-media-start="%.3f" data-track-index="%d"%s></video>\n'
-                          % (bid, b["src"], t_in, t_out - t_in, float(b.get("media_start", 0)), track, attr_anchor(anchor)))
+                          % (bid, aesc(b["src"]), t_in, t_out - t_in, float(b.get("media_start", 0)), track, attr_anchor(anchor)))
         if b.get("drift", True):
             js("tl.fromTo('#%s', { scale: 1.0 }, { scale: 1.04, duration: %.3f, ease: 'none' }, %.3f);" % (bid, t_out - t_in, t_in))
         if b.get("label") or b.get("items"):
@@ -2098,7 +2102,7 @@ for b in S.get("beats", []):
             lst = ""
             if b.get("items"):
                 mark = CHECK_SVG if b.get("marker", "check") == "check" else '<div class="d"></div>'
-                its = "".join('<div class="item" id="%s-i%d"%s>%s<div class="t">%s</div></div>' % (bid, i, item_attrs(it), mark, it[0]) for i, it in enumerate(b["items"]))
+                its = "".join('<div class="item" id="%s-i%d"%s>%s<div class="t">%s</div></div>' % (bid, i, item_attrs(it), mark, hesc(it[0])) for i, it in enumerate(b["items"]))
                 lst = '<div class="glass cl-list" id="%s-glass"><div class="inner" id="%s-inner">%s</div></div>' % (bid, bid, its)
             html_parts.append(host(bid + "-over", t_in, t_out, track, lst + scene_label(bid, b, t_out), "-").replace('class="card-host clip"', 'class="card-host clip clip-over"', 1))
             if b.get("items"):
@@ -2271,18 +2275,19 @@ page = """<!doctype html>
 %s
         tl.to({}, { duration: %.3f }, 0);
         window.__timelines = window.__timelines || {};
-        window.__timelines["%s"] = tl;
+        window.__timelines[%s] = tl;
       })();
     </script>
   </div>
 </body>
 </html>
-""" % (CSS, S["id"], D, S.get("video", "input-video.mp4"), D, "".join(html_parts), S.get("raw_html", ""), "".join(audio_parts),
-       GSAP_SRC, HELPERS, "\n        ".join(cam), "\n        ".join(js_parts), S.get("raw_js", ""), D, S["id"])
+""" % (CSS, aesc(S["id"]), D, aesc(S.get("video", "input-video.mp4")), D, "".join(html_parts), S.get("raw_html", ""), "".join(audio_parts),
+       GSAP_SRC, HELPERS, "\n        ".join(cam), "\n        ".join(js_parts), S.get("raw_js", ""), D, jsv(S["id"]))
 open(os.path.join(OUT, "index.html"), "w").write(page)
 open(os.path.join(OUT, "hyperframes.json"), "w").write(json.dumps({
     "$schema": "https://hyperframes.heygen.com/schema/hyperframes.json",
-    "registry": "https://raw.githubusercontent.com/heygen-com/hyperframes/main/registry",
+    # the v0.9.65 tag's commit, to match the pinned CLI (package.json), never the moving main branch; move both together
+    "registry": "https://raw.githubusercontent.com/heygen-com/hyperframes/32ff8b332323cfcff29be3ede278fc7810b6f5a5/registry",
     "paths": {"blocks": "compositions", "components": "compositions/components", "assets": "assets"},
     "media": {"autoProxy": True}, "authoringSkill": "talking-head-recut"}, indent=2))
 beats = [(S["tag"]["in"], "tag") ] if S.get("tag") else []

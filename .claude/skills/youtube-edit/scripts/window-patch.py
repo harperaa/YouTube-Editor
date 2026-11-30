@@ -9,7 +9,7 @@ patch is picture only; keep the full render's sound), and the registered timelin
 original timeline at T0 + t (tl.tweenFromTo). T0 and T1 are snapped to frames. The input video is hard-linked.
 
 Usage: python3 window-patch.py --public videos/<p>/public --t0 1057.5 --t1 1092.1 --out videos/<p>/patch-a
-Then:  npx hyperframes render videos/<p>/patch-a/public --resolution 4k --video-bitrate 45M --gpu --workers 1 -o .../patch-a.mp4
+Then:  "$SK/node_modules/.bin/hyperframes" render videos/<p>/patch-a/public --resolution 4k --video-bitrate 45M --gpu --workers 1 -o .../patch-a.mp4
 """
 import argparse, os, re, shutil
 ap = argparse.ArgumentParser()

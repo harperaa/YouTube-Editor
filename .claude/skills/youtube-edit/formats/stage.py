@@ -43,6 +43,7 @@ Any element: "out" (fades away), "dim" (steps back to .35), "glow" (lights teal)
 "anchor" (its spoken phrase, checked by beat-check), "sfx" (a sound name from sfx/ui-*.wav, or false).
 """
 import html as _html
+import json
 
 CY = "10,240,240"
 CLAUDE = "#D97757"
@@ -59,6 +60,12 @@ SPARK = ('<svg viewBox="-50 -50 100 100" class="spark">%s</svg>' % "".join(
 
 def esc(s):
     return _html.escape(str(s), quote=True)
+
+
+def jsv(v):
+    """A storyboard string as a JS literal inside the page's inline <script>: valid JS (repr() is not, for some characters)
+    and no "</script>" that could close the block."""
+    return json.dumps(v).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
 def stage_css():
@@ -255,7 +262,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                     eid, j, '<i class="sk"></i>' * (3 + j % 2), '<i class="sk"></i>' * 3 if (it and it.get("value")) or e.get("values") else "")
                 full = ""
                 if it:
-                    val = it.get("value", "")
+                    val = esc(it.get("value", ""))
                     full = '<div class="lay" id="%s-r%d-f" style="opacity:0"><span><div class="t1">%s</div>%s</span><span class="val">%s</span></div>' % (
                         eid, j, esc(it["text"]), '<div class="t2">%s</div>' % esc(it["sub"]) if it.get("sub") else "", val)
                 rows.append('<div class="row glass" id="%s-r%d" style="top:%dpx;height:%dpx"%s>%s%s%s<div class="glowbox" id="%s-r%d-gl"></div></div>' % (
@@ -396,7 +403,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                 dur = float(e.get("dur", 1.0))
                 J("(function(){ var el = document.getElementById('%s-n'); var p = { n: %s }; tl.fromTo(p, { n: %s }, { n: %s, duration: %.2f, ease: 'power2.out', immediateRender: false, "
                   "onUpdate: function(){ el.textContent = %s + p.n.toLocaleString('en-US', { minimumFractionDigits: %d, maximumFractionDigits: %d }) + %s; } }, %.3f); })();" % (
-                      eid, float(e.get("from", 0)), float(e.get("from", 0)), float(e["to"]), dur, repr(e.get("prefix", "")), dec, dec, repr(e.get("suffix", "")), at))
+                      eid, float(e.get("from", 0)), float(e.get("from", 0)), float(e["to"]), dur, jsv(e.get("prefix", "")), dec, dec, jsv(e.get("suffix", "")), at))
                 cue("count", at, e); cue(snd, at + dur - 0.05, e)
             else:
                 cue(snd, at, e)
@@ -477,7 +484,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
             J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at - 0.15)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
             dur = len(s) / cps
             J("(function(){ var el = document.getElementById('%s-tx'); var s = %s; var p = { n: 0 }; tl.fromTo(p, { n: 0 }, { n: s.length, duration: %.3f, ease: 'none', immediateRender: false, "
-              "onUpdate: function(){ el.textContent = s.slice(0, Math.floor(p.n)); } }, %.3f); el.textContent = ''; })();" % (eid, repr(s), dur, at))
+              "onUpdate: function(){ el.textContent = s.slice(0, Math.floor(p.n)); } }, %.3f); el.textContent = ''; })();" % (eid, jsv(s), dur, at))
             J("tl.set('#%s-cr', { opacity: 0 }, %.3f);" % (eid, at + dur + 0.4))
             if e.get("hl") is not None:
                 J("tl.fromTo('#%s-hl', { opacity: 0 }, { opacity: 1, duration: 0.25, immediateRender: false }, %.3f);" % (eid, float(e["hl"])))
@@ -578,7 +585,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                 parts.append('<div class="bar-l" style="left:%.0fpx;bottom:22px">%s</div>' % (cx, esc(d[0])))
                 if len(d) > 2:
                     parts.append('<div class="bar-l" style="left:%.0fpx;bottom:-34px;font-size:28px;color:rgba(255,255,255,.45)">%s</div>' % (cx, esc(d[2])))
-            ttl = '<div style="position:absolute;left:0;right:0;top:-80px;text-align:center;font-size:44px;font-weight:700">%s</div>' % e["title"] if e.get("title") else ""
+            ttl = '<div style="position:absolute;left:0;right:0;top:-80px;text-align:center;font-size:44px;font-weight:700">%s</div>' % esc(e["title"]) if e.get("title") else ""
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%dpx;height:%dpx"%s>%s%s</div>' % (eid, x, y, w, h + 60, anc(e, at), ttl, "".join(parts)))
             J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
             for j in range(n):

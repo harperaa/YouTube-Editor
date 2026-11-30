@@ -20,6 +20,23 @@ Usage: python3 layout-check.py --project W/public [--storyboard W/storyboard.jso
 """
 import argparse, json, os, re, subprocess, sys
 
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def hf(*args):
+    """The pinned HyperFrames CLI (package.json + lockfile in the skill folder, installed with `npm ci` there). --prefix
+    finds it from any working folder; without that install npx would quietly run whatever version sits in its cache."""
+    if not os.path.exists(os.path.join(SKILL, "node_modules", ".bin", "hyperframes")):
+        sys.exit("pinned HyperFrames is not installed: run `npm ci` in %s" % SKILL)
+    with open(os.path.join(SKILL, "package.json")) as f:
+        pin = json.load(f)["dependencies"]["hyperframes"]
+    with open(os.path.join(SKILL, "node_modules", "hyperframes", "package.json")) as f:
+        got = json.load(f).get("version")
+    if got != pin:     # a pin bumped (or an install copied in) without `npm ci` would still run the old copy
+        sys.exit("HyperFrames %s is installed but %s is pinned: run `npm ci` in %s" % (got, pin, SKILL))
+    return ["npx", "--no-install", "--prefix", SKILL, "hyperframes", *args]
+
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--project", required=True, help="the composed public/ folder")
 ap.add_argument("--storyboard", help="default: storyboard.json next to the public/ folder")
@@ -64,8 +81,8 @@ if a.from_json:
 else:
     for k in range(0, len(times), a.batch):
         chunk = times[k:k + a.batch]
-        r = subprocess.run(["npx", "hyperframes", "check", a.project, "--json", "--at", ",".join("%.2f" % t for t in chunk),
-                            "--frame-check", "--no-collapse-static", "--max-issues", "2000"],
+        r = subprocess.run(hf("check", a.project, "--json", "--at", ",".join("%.2f" % t for t in chunk),
+                            "--frame-check", "--no-collapse-static", "--max-issues", "2000"),
                            capture_output=True, text=True)
         try:
             reports.append(json.loads(r.stdout))
