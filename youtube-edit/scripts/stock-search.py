@@ -47,6 +47,9 @@ def https(u):
 
 
 def _q(s):
+    # a line break would start a new curl config line (an injected option), so fail closed; never echo the value (a key)
+    if "\r" in s or "\n" in s:
+        sys.exit("refusing a value with a line break in the curl config (check PEXELS_API_KEY / PIXABAY_API_KEY in .env.local)")
     return '"%s"' % s.replace("\\", "\\\\").replace('"', '\\"')
 
 

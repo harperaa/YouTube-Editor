@@ -106,6 +106,24 @@ class StockSearch(unittest.TestCase):
         self.assertNotIn("PXSEKRET456", read(os.path.join(d, "argv")))
         self.assertIn('header = "Authorization: PXSEKRET456"', read(os.path.join(d, "stdin")))
 
+    def test_line_break_in_key_never_reaches_curl_config(self):
+        # a multiline key would inject curl config lines (here a proxy): refuse it before curl starts, without echoing it
+        import subprocess, sys
+        from .helpers import SCRIPTS
+        for eol in ("\n", "\r"):
+            d = scratch(self)
+            fake = write(os.path.join(d, "bin", "curl"), '#!/bin/sh\ncat > "%s/stdin"\necho \'{"videos": []}\'\n' % d)
+            os.chmod(fake, 0o755)
+            env = dict(os.environ, PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"],
+                       PEXELS_API_KEY="PXSEKRET456" + eol + "proxy = http://127.0.0.1:9")
+            env.pop("PIXABAY_API_KEY", None)
+            r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "stock-search.py"), "--slot", "k", "--q", "office", "--out-dir", d,
+                                "--provider", "pexels"], capture_output=True, text=True, env=env, cwd=d)
+            self.assertNotEqual(r.returncode, 0, repr(eol))
+            self.assertIn("line break", r.stderr)
+            self.assertNotIn("PXSEKRET456", r.stdout + r.stderr)
+            self.assertFalse(os.path.exists(os.path.join(d, "stdin")), "curl was started with the multiline key")
+
     def test_download_url_follows_double_dash(self):
         import subprocess, sys
         from .helpers import SCRIPTS
