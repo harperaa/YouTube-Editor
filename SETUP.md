@@ -52,6 +52,14 @@ Put the `WeAreNoCode-YouTube-Editor` folder inside your project folder. Then typ
 
 Claude installs the rest itself: FFmpeg (the tool that joins and encodes video), HyperFrames (it draws the animations and renders the frames), auto-editor and Parakeet (they find where you speak and write down every word with its exact time), plus a few Python packages. If it can't find HyperFrames, search "HyperFrames" (it's on GitHub, and it's in the Connectors list too).
 
+HyperFrames is pinned to one exact version (the skill folder's `package.json` and `package-lock.json`), so an update on npm can never slip into an unattended edit. Claude installs that version with `npm ci` in the skill folder. By hand, in Terminal from your project folder:
+
+```bash
+cd .claude/skills/youtube-edit && npm ci && npx --no-install hyperframes --version   # prints the pinned version
+```
+
+Run `npm ci` there again after you update the skill.
+
 When the tests pass, open a **new** thread. Skills load at the start of a thread.
 
 ## 8. Your first edit

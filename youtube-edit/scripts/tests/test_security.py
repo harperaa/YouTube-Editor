@@ -1,0 +1,146 @@
+"""Security guards from the 2026-11-18 audit (issues #1 and #9):
+- compose.py (and the concept / stage formats) treat storyboard text as data: HTML-escaped into the page, JSON-escaped
+  inside the inline <script>, while raw_html / raw_js stay raw on purpose;
+- HyperFrames is pinned (package.json + lockfile) and every call goes through `npx --no-install --prefix <skill>`;
+- tella-pull-source.py only fetches https URLs on Tella's hosts, so the signed token never leaves for another host."""
+import json, os, re, runpy, subprocess, sys, unittest
+from .helpers import SCRIPTS, run, scratch, write, read
+
+SKILL = os.path.dirname(SCRIPTS)
+X = "<script>alert(1)</script>"                 # a text field that would run if it went into the page as markup
+XQ = 'x.png" onerror="alert(2)'                  # a path that would break out of its attribute
+XJ = "</script><script>alert(3)</script>"        # text that ends up inside the inline <script> (typing, labels, prefixes)
+
+
+class ComposeEscapesText(unittest.TestCase):
+    def build(self, beats, **extra):
+        d = scratch(self)
+        sp = write(os.path.join(d, "storyboard.json"), dict({"id": "t", "duration": 40.0, "beats": beats}, **extra))
+        r = run("compose.py", "--spec", sp, "--out", os.path.join(d, "public"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return read(os.path.join(d, "public", "index.html"))
+
+    def assertNoPayload(self, page):
+        for bad in ("<script>alert(", 'onerror="alert'):
+            self.assertNotIn(bad, page)
+
+    def test_text_fields_come_out_escaped(self):
+        page = self.build([
+            {"type": "line", "id": "ln", "text": X, "in": 1.0, "out": 3.0, "anchor": "-"},
+            {"type": "list", "id": "ls", "eyebrow": X, "in": 3.2, "out": 5.0, "anchor": "-", "items": [[X, 3.4, "-"]]},
+            {"type": "chip", "id": "cp", "text": X, "in": 5.2, "out": 6.0, "anchor": "-"},
+            {"type": "logo", "id": "lg", "src": XQ, "in": 6.2, "out": 7.0, "anchor": "-"},
+            {"type": "stats", "id": "st", "title": X, "in": 7.2, "out": 9.0, "anchor": "-",
+             "items": [{"label": X, "value": 5, "prefix": XJ, "at": 7.5}]},
+            {"type": "search", "id": "sr", "query": XJ, "placeholder": X, "in": 9.2, "out": 12.0, "anchor": "-",
+             "results": [{"title": X, "sub": X, "logo": XQ}]},
+            {"type": "pills", "id": "pl", "in": 12.2, "out": 13.0, "anchor": "-", "items": [[X, 12.4, "-"]]},
+            {"type": "chat", "id": "ch", "frame": "window", "name": X, "in": 13.2, "out": 15.0, "anchor": "-",
+             "messages": [["me", X, 13.5]]},
+            {"type": "clip", "id": "cl", "src": XQ, "label": X, "in": 15.2, "out": 17.0, "anchor": "-"},
+            {"type": "concept", "id": "cn", "in": 17.2, "out": 20.0, "anchor": "-", "title": X,
+             "els": [{"k": "text", "id": "t", "x": 960, "y": 900, "text": X, "at": 17.5},
+                     {"k": "count", "id": "c", "x": 1600, "y": 200, "to": 10, "prefix": XJ, "at": 17.6},
+                     {"k": "term", "id": "tm", "x": 200, "y": 820, "w": 800, "h": 160, "lines": [[X, 17.8]]}]},
+            {"type": "stage", "id": "sg", "in": 20.2, "out": 24.0, "anchor": "-",
+             "els": [{"k": "type", "id": "ty", "text": XJ, "at": 20.5},
+                     {"k": "bars", "id": "br", "title": X, "data": [["a", 1], ["b", 2]], "at": 21.0}]},
+        ], raw_html='<div id="raw-ok"><b>kept</b></div>', raw_js="window.rawOk = '<b>' + 1;")
+        self.assertNoPayload(page)
+        self.assertNotIn(XJ, page)                                          # never closes the inline <script>
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)       # the text still shows, as text
+        self.assertIn('data-text="&lt;script&gt;alert(1)&lt;/script&gt;"', page)
+        self.assertIn('src="x.png&quot; onerror=&quot;alert(2)"', page)
+        self.assertIn("\\u003c/script\\u003e", page)                        # the search query / prefixes, JSON-escaped
+        # the escape hatches are raw on purpose
+        self.assertIn('<div id="raw-ok"><b>kept</b></div>', page)
+        self.assertIn("window.rawOk = '<b>' + 1;", page)
+        # exactly the page's own script blocks: the GSAP tag and the timeline
+        self.assertEqual(page.count("</script>"), 2)
+
+    def test_plain_text_is_unchanged(self):
+        page = self.build([{"type": "list", "id": "ls", "in": 1.0, "out": 3.0, "anchor": "-",
+                            "items": [["Q&A, don't stop", 1.2, "-"], ["Plain words", 1.6, "-"]]}])
+        self.assertIn('<div class="t">Q&amp;A, don\'t stop</div>', page)   # renders as "Q&A, don't stop"
+        self.assertIn('<div class="t">Plain words</div>', page)
+
+
+class HyperFramesPinned(unittest.TestCase):
+    def test_exact_version_in_package_and_lock(self):
+        pkg = json.load(open(os.path.join(SKILL, "package.json")))
+        lock = json.load(open(os.path.join(SKILL, "package-lock.json")))
+        v = pkg["dependencies"]["hyperframes"]
+        self.assertRegex(v, r"^\d+\.\d+\.\d+$", "pin one exact version, never a range")
+        self.assertEqual(lock["packages"]["node_modules/hyperframes"]["version"], v)
+        self.assertEqual(lock["packages"][""]["dependencies"]["hyperframes"], v)
+
+    def test_no_bare_npx_hyperframes(self):
+        bare = re.compile(r'npx\s+hyperframes|"npx",\s*"hyperframes"|npx\s+@puppeteer/browsers\s+install\s+\S*@stable')
+        files = [os.path.join(SKILL, "SKILL.md")] + [os.path.join(SCRIPTS, f) for f in os.listdir(SCRIPTS) if f.endswith((".py", ".mjs"))]
+        hits = [(os.path.basename(f), n + 1) for f in files for n, ln in enumerate(read(f).splitlines()) if bare.search(ln)]
+        self.assertEqual(hits, [], "call the pinned copy: npx --no-install --prefix \"$SK\" hyperframes ...")
+
+    def test_scripts_call_the_pinned_copy(self):
+        for f in ("join-check.py", "transcribe-windows.py", "layout-check.py", "snap-beats.py", "overlay-patches.py"):
+            src = read(os.path.join(SCRIPTS, f))
+            self.assertIn('return ["npx", "--no-install", "--prefix", SKILL, "hyperframes", *args]', src, f)
+            self.assertIn('"node_modules", ".bin", "hyperframes"', src, f)   # stops when `npm ci` has not run
+
+    def test_registry_is_not_a_moving_branch(self):
+        src = read(os.path.join(SCRIPTS, "compose.py"))
+        self.assertNotIn("hyperframes/main/registry", src)
+        self.assertRegex(src, r"heygen-com/hyperframes/[0-9a-f]{40}/registry")
+
+
+TELLA_HARNESS = r"""
+import io, runpy, sys, urllib.request
+pages, asked = %r, []
+class R(io.BytesIO):
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+def fake(u, timeout=None):
+    asked.append(u.split("?")[0])
+    return R(pages[u.split("?")[0]].encode())
+urllib.request.urlopen = fake
+sys.argv = ["tella-pull-source.py"] + %r
+try:
+    runpy.run_path(%r, run_name="__main__")
+finally:
+    print("ASKED", asked, file=sys.stderr)
+"""
+
+
+class TellaPullSourceHosts(unittest.TestCase):
+    def pull(self, pages, *args):
+        code = TELLA_HARNESS % (pages, list(args) + ["--out", os.path.join(scratch(self), "o.mp4")], os.path.join(SCRIPTS, "tella-pull-source.py"))
+        return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+
+    def test_refuses_a_master_url_off_tella(self):
+        for u in ("https://evil.example/master.m3u8?sig=abc", "http://media.tella.tv/master.m3u8?sig=abc",
+                  "https://tella.tv.evil.example/m.m3u8?sig=abc", "https://tella.tv@evil.example/m.m3u8?sig=abc",
+                  "https://eviltella.tv/m.m3u8?sig=abc", "file:///etc/hosts"):
+            r = self.pull({}, "--url", u)
+            self.assertNotEqual(r.returncode, 0, u)
+            self.assertIn("not https on a Tella host", r.stderr, u)
+            self.assertIn("ASKED []", r.stderr, u)                           # nothing was fetched, the token went nowhere
+
+    def test_refuses_a_segment_on_another_host(self):
+        base = "https://media.tella.tv/v/"
+        pages = {base + "master.m3u8": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nvideo.m3u8\n",
+                 base + "video.m3u8": "#EXTM3U\n#EXTINF:1,\nhttps://evil.example/steal.ts\n#EXT-X-ENDLIST\n"}
+        r = self.pull(pages, "--url", base + "master.m3u8?sig=abc")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("refusing https://evil.example/steal.ts", r.stderr)
+        self.assertNotIn("evil.example/steal.ts'", r.stderr.split("ASKED", 1)[1])   # never requested
+        self.assertNotIn("sig=abc", r.stderr)                                        # the token is not printed
+
+    def test_allow_host_adds_one_host(self):
+        base = "https://cdn.example.net/v/"
+        pages = {base + "master.m3u8": "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhttp://cdn.example.net/v/video.m3u8\n"}
+        r = self.pull(pages, "--url", base + "master.m3u8?sig=abc", "--allow-host", "example.net")
+        self.assertIn("ASKED ['%smaster.m3u8']" % base, r.stderr)                    # the allowed host was fetched
+        self.assertIn("refusing http://cdn.example.net/v/video.m3u8", r.stderr)       # still https only
+
+
+if __name__ == "__main__":
+    unittest.main()

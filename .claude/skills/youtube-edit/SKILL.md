@@ -32,15 +32,21 @@ runs the tests. Check again after updating HyperFrames or moving the skill.
 | Needs | Check | Install when missing |
 |---|---|---|
 | Node.js 22 or newer | `node -v` | nodejs.org, or `brew install node` |
-| HyperFrames CLI | `npx hyperframes --version`, then `npx hyperframes doctor` | comes through npx; `doctor` lists anything else it wants |
+| HyperFrames CLI, pinned | `npx --no-install --prefix "$SK" hyperframes --version` prints the version in `$SK/package.json`, then `npx --no-install --prefix "$SK" hyperframes doctor` | `cd "$SK" && npm ci` (installs exactly the `package-lock.json` versions into `$SK/node_modules`); `doctor` lists anything else it wants |
 | FFmpeg and ffprobe | `ffmpeg -version` | `brew install ffmpeg` (Mac), `winget install ffmpeg` (Windows), the package manager (Linux) |
 | Python 3 with numpy | `python3 -c "import numpy"` | `python3 -m pip install numpy`; Homebrew's Python refuses that (PEP 668): `python3 -m pip install --user --break-system-packages numpy` |
 | auto-editor | `auto-editor --version` | `pip install auto-editor` or `brew install auto-editor` |
-| Parakeet, the transcriber `npx hyperframes transcribe --engine parakeet` uses | transcribe a 5 s WAV with `--engine parakeet --json` | `npx hyperframes models install parakeet` |
-| Google Chrome | snapshots, page captures and headless screenshots run in it: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --screenshot=/tmp/t.png "data:text/html,hi"` writes a PNG | google.com/chrome. A crash with `FATAL ... path_service ... Failed to get the path for 1001` is a macOS permission (the creator fixed it in System Settings → Privacy & Security for the terminal app); meanwhile `npx @puppeteer/browsers install chrome-headless-shell@stable --path ~/.cache/chrome-headless-shell` and `export HYPERFRAMES_BROWSER_PATH=<its chrome-headless-shell binary>` |
+| Parakeet, the transcriber `npx --no-install --prefix "$SK" hyperframes transcribe --engine parakeet` uses | transcribe a 5 s WAV with `--engine parakeet --json` | `npx --no-install --prefix "$SK" hyperframes models install parakeet` |
+| Google Chrome | snapshots, page captures and headless screenshots run in it: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --screenshot=/tmp/t.png "data:text/html,hi"` writes a PNG | google.com/chrome. A crash with `FATAL ... path_service ... Failed to get the path for 1001` is a macOS permission (the creator fixed it in System Settings → Privacy & Security for the terminal app); meanwhile `npx --yes @puppeteer/browsers@3.3.0 install chrome-headless-shell@stable --path ~/.cache/chrome-headless-shell` and `export HYPERFRAMES_BROWSER_PATH=<its chrome-headless-shell binary>` |
 | API keys (optional) | `.env.local` in the project folder, one `KEY=value` per line, never in chat, never committed | `PEXELS_API_KEY`, `PIXABAY_API_KEY` (stock B-roll); `EPIDEMIC_SOUND_API_KEY` |
 | GSAP | compose.py prints a note when it falls back to the CDN (the first render then needs internet) | optional local copy: `mkdir -p "$SK/assets/vendor" && curl -sL https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js -o "$SK/assets/vendor/gsap.min.js"` |
 | yt-dlp (optional) | `yt-dlp --version` | `brew install yt-dlp` or `pip install yt-dlp` |
+
+HyperFrames is pinned: one exact version in `$SK/package.json` and `package-lock.json`, installed with `npm ci`, and
+always called as `npx --no-install --prefix "$SK" hyperframes ...` (never bare `npx` on the package name: that installs whatever
+npm has, or runs a stale copy from the npx cache, with no prompt when unattended). The scripts stop with "run npm ci" when
+the pinned copy is missing. Bump the pin on purpose, after reading the HyperFrames changelog: edit the version, `npm
+install` in `$SK`, run the tests and one render, commit both files, and move the `registry` commit in compose.py with it.
 
 Then, from the scripts folder (not from inside `tests/`): `cd "$SK/scripts" && python3 -m unittest tests`. The tests use
 synthetic media and must end with `OK` (the media tests skip themselves without ffmpeg). Run them after touching any script.
@@ -48,7 +54,7 @@ synthetic media and must end with `OK` (the media tests skip themselves without 
 - **What ships:** the scripts, `formats/`, and the fonts in `assets/fonts/` (DM Sans 400/500/700, SIL Open Font
   License), which compose.py stages into `public/fonts/` itself. **No sounds, images, logos or footage ship.** Keep yours
   in a shared folder that compose.py copies with `--shared DIR` (`DIR/sfx/`, `DIR/img/`, `DIR/img/thumbs/`): sounds from
-  your Epidemic Sound account (its connector) or the free HyperFrames library (`npx hyperframes skills update media-use`
+  your Epidemic Sound account (its connector) or the free HyperFrames library (`npx --no-install --prefix "$SK" hyperframes skills update media-use`
   puts 19 effects in the media-use skill's `audio/assets/sfx/`, Pixabay Content License, no attribution needed); logos
   from the brands' own press kits or sites (see "Sourcing assets").
 - **Optional connectors:** Tella (screen tutorials) and Epidemic Sound. Without Tella, record the screen with anything.
@@ -192,7 +198,7 @@ dialog nobody sees.
 | `stock-search.py` | one B-roll slot searched on Pexels and/or Pixabay (keys from env or `.env.local`): shortlist JSON/MD + thumbnail sheet; `--pick provider:id` downloads into `raw/` and records `clips.json` | `--slot --q --out-dir [--provider auto] [--pick]` |
 | `verify-render.py` | checks the rendered file: black runs, size, BT.709 tags, bitrate, duration, A/V, clipped words | `--render [--index] [--res] [--words --kept] [--out]`; exit 1 on a FAIL |
 | `assemble.py` | `assembly.json` → one 4K master at -14 LUFS + `ASSEMBLY.md` + `chapters.txt` | `--manifest --out [--gpu] [--keep-work]` |
-| `tella-pull-source.py` | downloads a Tella raw recording from the signed URL `list_sources` returns | `--url-file --out [--wav] [--audio-only]` |
+| `tella-pull-source.py` | downloads a Tella raw recording from the signed URL `list_sources` returns | `--url-file --out [--wav] [--audio-only] [--allow-host H]` |
 | `tella-cuts.py` | `cut-list.json` → the `cuts` array for Tella's `update_clip`, lead-in offset applied | `--cut-list --source-duration --clip-max` |
 | `tella-timeline.py` | a cut Tella clip's sentences on the playback timeline, with clicks and screen activity | `--clip-dir --cuts-json --key [--tella-words] [--clicks] [--activity]` |
 | `tella-map-cuts.py` | a cut list made on a Tella EXPORT → each clip's full `update_clip` cuts, mapped through its existing cuts (kept slivers under 80 ms cut) | `--cut-list --timeline --out [--sliver 80]` |
@@ -206,7 +212,7 @@ dialog nobody sees.
 ```bash
 mkdir -p "$W/raw" "$W/public" && cp "<card or folder>/<clip>.MP4" "$W/raw/"     # eject the card only after the copy is confirmed
 ffmpeg -y -v error -i "$W/raw/<clip>.MP4" -vn -acodec pcm_s16le -ar 16000 -ac 1 "$W/audio-raw.wav"
-npx hyperframes transcribe "$W/audio-raw.wav" -d "$W" --engine parakeet --json && mv "$W/transcript.json" "$W/transcript-raw.json"
+npx --no-install --prefix "$SK" hyperframes transcribe "$W/audio-raw.wav" -d "$W" --engine parakeet --json && mv "$W/transcript.json" "$W/transcript-raw.json"
 auto-editor "$W/raw/<clip>.MP4" --edit audio:-30dB --margin 0.12s,0.35s --export v1 -o "$W/speech.v1"   # speech chunks by the audio
 python3 "$SK/scripts/paper-cut.py" --transcript "$W/transcript-raw.json" --duration <seconds> --out-dir "$W" --speech "$W/speech.v1"
 python3 "$SK/scripts/dropped-runs.py" --transcript "$W/transcript-raw.json" --cut-list "$W/cut-list.json" --out "$W/DROPPED.md"
@@ -222,7 +228,7 @@ python3 "$SK/scripts/apply-cut.py" --input "$W/raw/<clip>.MP4" --cut-list "$W/cu
 ffmpeg -y -v error -i "$W/public/input-video.mp4" -vn -acodec pcm_s16le -ar 16000 -ac 1 "$W/audio.wav"
 #   Tella route (the video is re-cut in Tella): no 4K flat cut at all, the audio and cut-map.json only, in seconds:
 #   python3 "$SK/scripts/apply-cut.py" --input "$W/raw/source.mp4" --cut-list "$W/cut-list.json" --out "$W/audio.wav" --audio-only
-npx hyperframes transcribe "$W/audio.wav" -d "$W" --engine parakeet --json      # transcript.json, in flat-cut time
+npx --no-install --prefix "$SK" hyperframes transcribe "$W/audio.wav" -d "$W" --engine parakeet --json      # transcript.json, in flat-cut time
 python3 "$SK/scripts/dead-air.py" "$W" --plan --opens-video      # --opens-video on the cut that opens the video
 PLAN=$(python3 "$SK/scripts/dead-air.py" "$W" --plan --opens-video | sed -n 's/^PLAN //p')
 python3 "$SK/scripts/patch-cut.py" --cut-list "$W/cut-list.json" ${=PLAN}   # every range in ONE call (zsh: ${=PLAN}; bash: $PLAN)
@@ -341,23 +347,23 @@ VIDEO="/path/to/flat-cut.mp4"; mkdir -p "$W/public" "$W/snaps"
 ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate,color_transfer \
   -show_entries format=duration -of json "$VIDEO" > "$W/metadata.json"
 ffmpeg -y -v error -i "$VIDEO" -vn -acodec pcm_s16le -ar 16000 -ac 1 "$W/audio.wav"
-npx hyperframes transcribe "$W/audio.wav" -d "$W" --engine parakeet --json
+npx --no-install --prefix "$SK" hyperframes transcribe "$W/audio.wav" -d "$W" --engine parakeet --json
 # 2. Re-encode at the SOURCE resolution with dense keyframes, or the render freezes on seek (the Cut stage did this already)
 ffmpeg -y -v error -i "$VIDEO" -map 0:v:0 -map 0:a:0 -r 30 -c:v libx264 -crf 16 -preset fast -g 30 -keyint_min 30 \
   -pix_fmt yuv420p -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv \
   -movflags +faststart -c:a aac -b:a 256k -ar 48000 "$W/public/input-video.mp4"
 # 3. Only for text behind you: the subject matte
-npx hyperframes remove-background "$W/public/input-video.mp4" -o "$W/public/subject-matte.webm" --quality best
+npx --no-install --prefix "$SK" hyperframes remove-background "$W/public/input-video.mp4" -o "$W/public/subject-matte.webm" --quality best
 # 4. Storyboard → compose → checks → snapshots (Gate B: Claude reads the sheet and fixes it before rendering)
 python3 "$SK/scripts/compose.py" --spec "$W/storyboard.json" --out "$W/public" --shared videos/_shared
-npx hyperframes check "$W/public"
+npx --no-install --prefix "$SK" hyperframes check "$W/public"
 python3 "$SK/scripts/layout-check.py" --project "$W/public"     # every beat, fully built: 0 findings before snapshots
 python3 "$SK/scripts/beat-check.py" --index "$W/public/index.html" --transcript "$W/transcript.json"
 python3 "$SK/scripts/snap-beats.py" --project "$W"
 # 5. Render 4K: the 1920x1080 composition renders at 2x. --gpu ignores CRF, so give the bitrate (45M = YouTube's 2160p
 #    figure). About a minute per 30 s on a recent Mac; without a hardware encoder, drop --gpu.
 PRODUCER_BROWSER_GPU_MODE=hardware NODE_OPTIONS=--max-old-space-size=8192 \
-  npx hyperframes render "$W/public" --resolution 4k --video-bitrate 45M --gpu --workers 4 -o "$W/output-4k-raw.mp4"
+  npx --no-install --prefix "$SK" hyperframes render "$W/public" --resolution 4k --video-bitrate 45M --gpu --workers 4 -o "$W/output-4k-raw.mp4"
 # 6. Full BT.709 tags (the render leaves them "unknown" and QuickTime shows faces darker and redder). Lossless.
 ffmpeg -y -v error -i "$W/output-4k-raw.mp4" -c copy -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
   -color_range tv -movflags +write_colr+faststart "$W/output-4k.mp4"
@@ -417,6 +423,10 @@ The storyboard is the review artifact **and** the source: retiming a card is edi
 | `tag` / `tags` | the chapter or progress tag; `tags` is a list (long form: it returns at every section) |
 | `glass_bg`, `glass_bg_cut` | the tint glass lands on (light `rgba(255,255,255,0.18)` by default; a bright room takes `"rgba(17,17,17,0.55)"`), and the tint inside full-frame scenes on the wash (defaults to `glass_bg`; keep it light) |
 | `loops`, `raw_html`, `raw_js` | the hook's open loops (checked at Checkpoint B, ignored by the composer); hand-authored formats |
+
+Every text field (labels, titles, items, messages, queries, captions) goes into the page as text: compose.py escapes it, so
+`<b>` or `&mdash;` shows literally. Type the character itself (—, ×, →); markup belongs in `raw_html` / `raw_js`, which
+stay raw on purpose.
 
 Every beat has `type`, `id`, `in`, `out` and an `anchor` (the spoken phrase; `"-"` marks a deliberate unanchored beat,
 written as `data-unanchored`). List and bullet items carry their own time and anchor (`["Soap", 7.12, "a bar of soap"]`;
@@ -640,7 +650,7 @@ border: 3px solid rgba(255,255,255,.58); border-radius: 26px; box-shadow: 0 24px
   the tile under it swells to 1.75 on a smooth falloff and a tooltip names it. One driver tween, so any frame renders
   the same.
 - **4b. Site cutaway** (`site`). The homepage fills the frame ~3 s: a 62 px chrome bar, traffic-light dots, the bare
-  domain in a 21 px URL pill, no copy, a drift 1.00 → 1.06. From a real `npx hyperframes capture` (optional `scroll`).
+  domain in a 21 px URL pill, no copy, a drift 1.00 → 1.06. From a real `npx --no-install --prefix "$SK" hyperframes capture` (optional `scroll`).
 - **4c. 3D floating browser\*.** A full-page capture in a 1340x830 window rising in already turned (rotateY 27→15°,
   rotateX 16→7°, z -420→0, 1.0 s `power3.out`), then a slow camera orbit toward it while the page scrolls (`scroll`, in
   displayed px); one sheen; `near` picks the edge closer to camera, `callout` rings a spot. No flip: the tilt only settles.
@@ -823,7 +833,7 @@ picture of the idea working.
   that ride it). Any element takes `at` (its word), `anchor` (the spoken phrase, for the record), `moves` [[dx, dy, t,
   dur]] and `dim` (t). A builder places every `at` from the transcript; the host's own anchor is the words spoken as it
   cuts in (else beat-check reads it EARLY). Snapshot every scene at `out - 0.4` with one call
-  (`npx hyperframes snapshot public --no-end --at t1,t2,...`) and read each finished picture. Traps met building it:
+  (`npx --no-install --prefix "$SK" hyperframes snapshot public --no-end --at t1,t2,...`) and read each finished picture. Traps met building it:
   CSS `transform-box`/`transform-origin` on an SVG element that GSAP scales doubles the origin (a meter fill grew below
   its tube): give GSAP `transformOrigin` in the tween and no CSS transform at all; never name an element's text
   alignment `anchor` (it collided with the spoken anchor and pushed every anchored word off centre).
@@ -906,7 +916,7 @@ picture of the idea working.
   clicks inside face windows (the page is hidden) and second presses under 0.15 s apart.
 - **A thing you name in a joke gets its real picture** (say "chips" and two real bags sit either side of you): product
   photos from Open Food Facts (`cgi/search.pl?...&json=1`, swap `.400.jpg` for `.full.jpg`; CC BY-SA, so credit it),
-  cut out with `npx hyperframes remove-background photo.jpg -o photo-cut.png` (pad a frame-filling photo 20% first),
+  cut out with `npx --no-install --prefix "$SK" hyperframes remove-background photo.jpg -o photo-cut.png` (pad a frame-filling photo 20% first),
   cropped to the alpha box, root-level `<img class="clip">` either side of you, in on the word with one pop.
 
 ## Camera
@@ -1111,7 +1121,7 @@ on purpose (a page drifting in its window, a word rising through a mask) carries
 
 ## Sourcing assets
 
-- **Tool logos:** the brand's press kit, or `npx hyperframes capture <url>` and the `<svg>` out of `extracted/page.html`
+- **Tool logos:** the brand's press kit, or `npx --no-install --prefix "$SK" hyperframes capture <url>` and the `<svg>` out of `extracted/page.html`
   (the real vector; watch for `fill="none"` paths and near-black wordmarks, make white variants for dark plates). The
   media-use skill's `scripts/resolve.mjs --type logo --intent "..." --project .` is another route (also `image`, `icon`,
   `bgm`, `sfx`). Platform marks (TikTok, Instagram, X, Facebook, Threads, YouTube, YouTube Shorts) come from the
@@ -1229,6 +1239,8 @@ export_video(resolution "4k", fps "30") → get_export_status → curl -L -o "$W
 ```
 
 - ffmpeg cannot open the signed playlist, hence `tella-pull-source.py`; one mistyped character in a signed URL is a 403.
+- `tella-pull-source.py` fetches only https URLs on tella.tv / tella.com (the signed token rides on every request). If it
+  refuses a host Tella really serves from (a CDN), check that the host is Tella's, then pass `--allow-host <host>`.
   Tella's clip timeline starts ~2.4 s into the downloadable source; `tella-cuts.py` applies that lead-in.
 - **Always `duplicate_video` first and edit only the copy**: the original is the undo and is never touched. Layouts and
   zooms survive a re-cut (Tella anchors them to the footage).

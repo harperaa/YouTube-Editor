@@ -18,6 +18,7 @@ ap.add_argument("--url"); ap.add_argument("--url-file")
 ap.add_argument("--out", required=True, help="output .mp4 (stream copy)")
 ap.add_argument("--wav", help="also write a 16 kHz mono WAV for the cut stage / Parakeet")
 ap.add_argument("--audio-only", action="store_true", help="skip the video rendition (faster when only the WAV is needed)")
+ap.add_argument("--allow-host", action="append", default=[], help="also accept this https host (and its subdomains) for this run")
 args = ap.parse_args()
 url = args.url or open(args.url_file).read().strip()
 if not url: sys.exit("no URL")
@@ -31,6 +32,22 @@ def signed(rel):
     if rel.startswith("http"): full = rel
     else: full = urllib.parse.urljoin(base, rel)
     return full + ("&" if "?" in full else "?") + query
+
+# The signed query string rides on every playlist and segment request, so a playlist naming another host would hand it
+# the token. Only https on Tella's own domains (tella.tv, and tella.com where Tella's docs live) is fetched. Tella's docs
+# do not name the HLS media host: if it is a CDN domain, the refusal names it and --allow-host accepts it for a run.
+TELLA_HOSTS = ("tella.tv", "tella.com")
+
+def tella_url_ok(u, extra=()):
+    p = urllib.parse.urlsplit(u)
+    h = (p.hostname or "").lower().rstrip(".")
+    return p.scheme == "https" and any(h == d or h.endswith("." + d) for d in TELLA_HOSTS + tuple(x.lower() for x in extra))
+
+_fetch = get
+def get(u):
+    if not tella_url_ok(u, args.allow_host):
+        sys.exit("refusing %s: not https on a Tella host (%s); --allow-host adds one" % (u.split("?")[0][:120], ", ".join(TELLA_HOSTS)))
+    return _fetch(u)
 
 master = get(url).decode()
 audio_uri, video_uri = None, None

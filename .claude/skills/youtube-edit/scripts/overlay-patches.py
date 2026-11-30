@@ -20,6 +20,17 @@ Usage: python3 overlay-patches.py --public W/public --base W/export-4k.mp4 --win
 """
 import argparse, json, os, subprocess, sys
 
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def hf(*args):
+    """The pinned HyperFrames CLI (package.json + lockfile in the skill folder, installed with `npm ci` there). --prefix
+    finds it from any working folder; without that install npx would quietly run whatever version sits in its cache."""
+    if not os.path.exists(os.path.join(SKILL, "node_modules", ".bin", "hyperframes")):
+        sys.exit("pinned HyperFrames is not installed: run `npm ci` in %s" % SKILL)
+    return ["npx", "--no-install", "--prefix", SKILL, "hyperframes", *args]
+
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--public"); ap.add_argument("--base", required=True); ap.add_argument("--windows", required=True)
 ap.add_argument("--patches", required=True); ap.add_argument("--storyboard"); ap.add_argument("--out")
@@ -67,8 +78,8 @@ if a.render:
         proj = os.path.join(a.patches, n)
         subprocess.run([sys.executable, os.path.join(HERE, "window-patch.py"), "--public", a.public, "--t0", str(t0),
                         "--t1", str(t1), "--out", proj], check=True, capture_output=True)
-        r = subprocess.run(["npx", "hyperframes", "render", os.path.join(proj, "public"), "--resolution", "4k", "--video-bitrate",
-                            "45M", "--gpu", "--workers", "1", "-o", mp4], env=env, capture_output=True, text=True)
+        r = subprocess.run(hf("render", os.path.join(proj, "public"), "--resolution", "4k", "--video-bitrate",
+                            "45M", "--gpu", "--workers", "1", "-o", mp4), env=env, capture_output=True, text=True)
         print(("OK %s %.3f-%.3f" % (n, t0, t1)) if r.returncode == 0 else ("FAIL %s: %s" % (n, r.stderr[-300:])), flush=True)
 
 if a.composite:

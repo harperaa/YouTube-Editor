@@ -62,8 +62,8 @@ If you'd rather do it by hand on a Mac:
 | Tool | What it's for | Install |
 |---|---|---|
 | Node.js 22+ | runs HyperFrames | `brew install node` |
-| HyperFrames | draws the animations, renders the frames | comes through `npx`; then `npx hyperframes doctor` |
-| Parakeet | writes down every word with its exact time | `npx hyperframes models install parakeet` |
+| HyperFrames (pinned) | draws the animations, renders the frames | `cd .claude/skills/youtube-edit && npm ci` (the exact version in its `package-lock.json`) |
+| Parakeet | writes down every word with its exact time | `npx --no-install --prefix .claude/skills/youtube-edit hyperframes models install parakeet` |
 | FFmpeg | cuts, joins and encodes the video | `brew install ffmpeg` |
 | Python 3 + numpy | the cutting and audio scripts | `python3 -m pip install numpy` |
 | auto-editor | finds where you speak | `pip install auto-editor` or `brew install auto-editor` |
@@ -74,7 +74,8 @@ On Windows, `winget install ffmpeg` and nodejs.org stand in for the brew lines.
 Check it all with:
 
 ```bash
-node -v && npx hyperframes --version && npx hyperframes doctor
+SK=.claude/skills/youtube-edit
+node -v && (cd "$SK" && npm ci) && npx --no-install --prefix "$SK" hyperframes --version && npx --no-install --prefix "$SK" hyperframes doctor
 ffmpeg -version && python3 -c "import numpy" && auto-editor --version
 cd .claude/skills/youtube-edit/scripts && python3 -m unittest tests   # must end with OK
 ```
@@ -105,7 +106,7 @@ from the `EPIDEMIC_SOUND_API_KEY` environment variable. Claude Code doesn't read
 
 Or `export` it in your shell before running `claude`. You can also use the Epidemic Sound connector in the Claude app
 (`SETUP.md` step 6) instead. Without Epidemic Sound, the skill uses the free HyperFrames sound library
-(`npx hyperframes skills update media-use`).
+(`npx --no-install --prefix .claude/skills/youtube-edit hyperframes skills update media-use`).
 
 Type keys into these files yourself. Never paste them into the chat. Both `.env.local` and
 `.claude/settings.local.json` are git-ignored.

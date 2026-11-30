@@ -9,11 +9,22 @@ word comes out twice ("leads every day. Day.") or not at all.
 
 Usage: python3 transcribe-windows.py --audio W/audio.wav --out W/transcript.json [--speech W/speech.v1] [--target 25]
        [--plan-only]   (print the window cuts and stop; no transcription)
-Needs numpy, ffmpeg and `npx hyperframes transcribe --engine parakeet`.
+Needs numpy, ffmpeg and the pinned HyperFrames (`npm ci` in the skill folder) for `hyperframes transcribe --engine parakeet`.
 """
 import argparse, json, os, subprocess, sys, tempfile, wave
 
 import numpy as np
+
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def hf(*args):
+    """The pinned HyperFrames CLI (package.json + lockfile in the skill folder, installed with `npm ci` there). --prefix
+    finds it from any working folder; without that install npx would quietly run whatever version sits in its cache."""
+    if not os.path.exists(os.path.join(SKILL, "node_modules", ".bin", "hyperframes")):
+        sys.exit("pinned HyperFrames is not installed: run `npm ci` in %s" % SKILL)
+    return ["npx", "--no-install", "--prefix", SKILL, "hyperframes", *args]
+
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--audio", help="16 kHz mono WAV")
@@ -86,7 +97,7 @@ for i, (c0, c1) in enumerate(zip(cuts, cuts[1:])):
     wd = os.path.join(tmp, "w%03d" % i); os.makedirs(wd)
     wav = os.path.join(wd, "a.wav")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "%.3f" % t0, "-t", "%.3f" % (t1 - t0), "-i", a.audio, "-c", "copy", wav], check=True)
-    r = subprocess.run(["npx", "hyperframes", "transcribe", wav, "-d", wd, "--engine", "parakeet", "--json"], capture_output=True, text=True)
+    r = subprocess.run(hf("transcribe", wav, "-d", wd, "--engine", "parakeet", "--json"), capture_output=True, text=True)
     p = os.path.join(wd, "transcript.json")
     if r.returncode != 0 or not os.path.exists(p):
         sys.exit("window %d (%.1f-%.1f) failed: %s" % (i, t0, t1, (r.stderr or r.stdout)[-400:]))

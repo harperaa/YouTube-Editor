@@ -6,7 +6,18 @@ bullets beat again 0.6 s after its last item, plus any --at extras. A snapshot i
 Usage: python3 snap-beats.py --project videos/<p> [--at 12.3 --at 20.0]
 Writes videos/<p>/snaps/at-<t>.png and videos/<p>/snaps/sheet.png (tiled, 640 px wide each).
 """
-import argparse, json, os, subprocess, shutil, glob, math
+import argparse, json, os, subprocess, shutil, glob, math, sys
+
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def hf(*args):
+    """The pinned HyperFrames CLI (package.json + lockfile in the skill folder, installed with `npm ci` there). --prefix
+    finds it from any working folder; without that install npx would quietly run whatever version sits in its cache."""
+    if not os.path.exists(os.path.join(SKILL, "node_modules", ".bin", "hyperframes")):
+        sys.exit("pinned HyperFrames is not installed: run `npm ci` in %s" % SKILL)
+    return ["npx", "--no-install", "--prefix", SKILL, "hyperframes", *args]
+
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--project", required=True)
@@ -40,7 +51,7 @@ pub = os.path.join(P, "public")
 env = dict(os.environ, PRODUCER_BROWSER_GPU_MODE="hardware")
 outs = []
 for t in moments:
-    r = subprocess.run(["npx", "hyperframes", "snapshot", pub, "--at", str(t)], env=env, capture_output=True, text=True)
+    r = subprocess.run(hf("snapshot", pub, "--at", str(t)), env=env, capture_output=True, text=True)
     # HyperFrames <= 0.9.x wrote public/snapshots/; newer versions print the saved paths under .hyperframes/artifacts/
     printed = [ln.strip() for ln in (r.stdout + r.stderr).splitlines() if ln.strip().endswith(".png") and "frame-00-at-" in ln]
     cands = [p for p in printed if os.path.exists(p)] or sorted(glob.glob(os.path.join(pub, "snapshots", "frame-00-at-*.png")))
