@@ -104,6 +104,20 @@ class PaperCut(unittest.TestCase):
         self.assert_removed_words_not_kept(cl, self.SHORT_RETAKE)
         self.assertEqual(len(cl["kept"]), 2, cl["kept"])
 
+    # a 2-word flub + "cut that." said fast: 0.22 s in all, under what the old 0.12 s merge would bridge
+    FAST_FLUB = [("Oh", 1.20, 1.26), ("no.", 1.26, 1.31), ("cut", 1.31, 1.36), ("that.", 1.36, 1.42)]
+    AFTER_FAST = [(t, round(s + 0.02, 3), round(e + 0.02, 3)) for t, s, e in AFTER]   # starts at 1.42 s, no pause
+
+    def test_speech_short_flub_and_marker_are_not_merged_back(self):
+        cl = self.cut(words(*self.SHORT, *self.FAST_FLUB, *self.AFTER_FAST), [(0.4, 2.8)])
+        self.assert_removed_words_not_kept(cl, self.FAST_FLUB)
+        self.assertEqual(len(cl["kept"]), 2, cl["kept"])
+
+    def test_transcript_only_short_flub_and_marker_are_not_merged_back(self):
+        cl = self.cut(words(*self.SHORT, *self.FAST_FLUB, *self.AFTER_FAST))
+        self.assert_removed_words_not_kept(cl, self.FAST_FLUB)
+        self.assertEqual(len(cl["kept"]), 2, cl["kept"])
+
     # --- a mid-sentence restart is still cut from the audio (the older clamp this change generalises) ---
     RESTART = [("Okay", 0.50, 0.70), ("so", 0.70, 0.85), ("this", 0.85, 1.00), ("week", 1.00, 1.30),
                ("today", 1.30, 1.60), ("ChatGPT", 1.60, 2.00), ("made", 2.00, 2.20), ("the,", 2.20, 2.40),   # the restart
