@@ -10,7 +10,7 @@ vignette + grain (17), description pointer (11), camera moves, and the one earne
 
 Usage:
   python3 compose.py --spec videos/<p>/storyboard.json --out videos/<p>/public --shared videos/<p>/../_shared
-  (then: npx --no-install --prefix "$SK" hyperframes check <out>; snapshot every beat; render)
+  (then: "$SK/node_modules/.bin/hyperframes" check <out>; snapshot every beat; render)
   --shared (optional) is a folder of reusable assets: img/** (subfolders kept) is copied to <out>/img, sfx/* files to <out>/sfx;
   an asset edited since the last build is copied again
   (sfx/pop.mp3 for a logo "pop", sfx/typing.mp3 for a search "sound"). The DM Sans fonts come from the skill's own

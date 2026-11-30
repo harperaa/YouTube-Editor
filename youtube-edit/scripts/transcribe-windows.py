@@ -23,6 +23,12 @@ def hf(*args):
     finds it from any working folder; without that install npx would quietly run whatever version sits in its cache."""
     if not os.path.exists(os.path.join(SKILL, "node_modules", ".bin", "hyperframes")):
         sys.exit("pinned HyperFrames is not installed: run `npm ci` in %s" % SKILL)
+    with open(os.path.join(SKILL, "package.json")) as f:
+        pin = json.load(f)["dependencies"]["hyperframes"]
+    with open(os.path.join(SKILL, "node_modules", "hyperframes", "package.json")) as f:
+        got = json.load(f).get("version")
+    if got != pin:     # a pin bumped (or an install copied in) without `npm ci` would still run the old copy
+        sys.exit("HyperFrames %s is installed but %s is pinned: run `npm ci` in %s" % (got, pin, SKILL))
     return ["npx", "--no-install", "--prefix", SKILL, "hyperframes", *args]
 
 

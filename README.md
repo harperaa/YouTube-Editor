@@ -57,13 +57,14 @@ Prefer to let Claude do it? Put the cloned folder inside your project and type:
 ### Install what it needs
 
 Claude checks and installs these itself the first time you use the skill (see "Setup check" in `SKILL.md`).
-If you'd rather do it by hand on a Mac:
+If you'd rather do it by hand on a Mac, first point `SK` at the skill folder, from your project folder:
+`SK=.claude/skills/youtube-edit` (a project install) or `SK=~/.claude/skills/youtube-edit` (a global install).
 
 | Tool | What it's for | Install |
 |---|---|---|
 | Node.js 22+ | runs HyperFrames | `brew install node` |
-| HyperFrames (pinned) | draws the animations, renders the frames | `(cd .claude/skills/youtube-edit && npm ci)` (the exact version in its `package-lock.json`) |
-| Parakeet | writes down every word with its exact time | `npx --no-install --prefix .claude/skills/youtube-edit hyperframes models install parakeet` |
+| HyperFrames (pinned) | draws the animations, renders the frames | `(cd "$SK" && npm ci)` (the exact version in its `package-lock.json`) |
+| Parakeet | writes down every word with its exact time | `"$SK/node_modules/.bin/hyperframes" models install parakeet` |
 | FFmpeg | cuts, joins and encodes the video | `brew install ffmpeg` |
 | Python 3 + numpy | the cutting and audio scripts | `python3 -m pip install numpy` |
 | auto-editor | finds where you speak | `pip install auto-editor` or `brew install auto-editor` |
@@ -74,10 +75,10 @@ On Windows, `winget install ffmpeg` and nodejs.org stand in for the brew lines.
 Check it all with:
 
 ```bash
-SK=.claude/skills/youtube-edit
-node -v && (cd "$SK" && npm ci) && npx --no-install --prefix "$SK" hyperframes --version && npx --no-install --prefix "$SK" hyperframes doctor
+SK=.claude/skills/youtube-edit      # or SK=~/.claude/skills/youtube-edit for a global install
+node -v && (cd "$SK" && npm ci) && "$SK/node_modules/.bin/hyperframes" --version && "$SK/node_modules/.bin/hyperframes" doctor
 ffmpeg -version && python3 -c "import numpy" && auto-editor --version
-cd .claude/skills/youtube-edit/scripts && python3 -m unittest tests   # must end with OK
+cd "$SK/scripts" && python3 -m unittest tests   # must end with OK
 ```
 
 ### API keys (optional)
@@ -106,7 +107,7 @@ from the `EPIDEMIC_SOUND_API_KEY` environment variable. Claude Code doesn't read
 
 Or `export` it in your shell before running `claude`. You can also use the Epidemic Sound connector in the Claude app
 (`SETUP.md` step 6) instead. Without Epidemic Sound, the skill uses the free HyperFrames sound library
-(`npx --no-install --prefix .claude/skills/youtube-edit hyperframes skills update media-use`).
+(`"$SK/node_modules/.bin/hyperframes" skills update media-use`).
 
 Type keys into these files yourself. Never paste them into the chat. Both `.env.local` and
 `.claude/settings.local.json` are git-ignored.

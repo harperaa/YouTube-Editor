@@ -32,20 +32,21 @@ runs the tests. Check again after updating HyperFrames or moving the skill.
 | Needs | Check | Install when missing |
 |---|---|---|
 | Node.js 22 or newer | `node -v` | nodejs.org, or `brew install node` |
-| HyperFrames CLI, pinned | `npx --no-install --prefix "$SK" hyperframes --version` prints the version in `$SK/package.json`, then `npx --no-install --prefix "$SK" hyperframes doctor` | `(cd "$SK" && npm ci)` (installs exactly the `package-lock.json` versions into `$SK/node_modules`); `doctor` lists anything else it wants |
+| HyperFrames CLI, pinned | `"$SK/node_modules/.bin/hyperframes" --version` prints the version in `$SK/package.json`, then `"$SK/node_modules/.bin/hyperframes" doctor` | `(cd "$SK" && npm ci)` (installs exactly the `package-lock.json` versions into `$SK/node_modules`); `doctor` lists anything else it wants |
 | FFmpeg and ffprobe | `ffmpeg -version` | `brew install ffmpeg` (Mac), `winget install ffmpeg` (Windows), the package manager (Linux) |
 | Python 3 with numpy | `python3 -c "import numpy"` | `python3 -m pip install numpy`; Homebrew's Python refuses that (PEP 668): `python3 -m pip install --user --break-system-packages numpy` |
 | auto-editor | `auto-editor --version` | `pip install auto-editor` or `brew install auto-editor` |
-| Parakeet, the transcriber `npx --no-install --prefix "$SK" hyperframes transcribe --engine parakeet` uses | transcribe a 5 s WAV with `--engine parakeet --json` | `npx --no-install --prefix "$SK" hyperframes models install parakeet` |
+| Parakeet, the transcriber `"$SK/node_modules/.bin/hyperframes" transcribe --engine parakeet` uses | transcribe a 5 s WAV with `--engine parakeet --json` | `"$SK/node_modules/.bin/hyperframes" models install parakeet` |
 | Google Chrome | snapshots, page captures and headless screenshots run in it: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --screenshot=/tmp/t.png "data:text/html,hi"` writes a PNG | google.com/chrome. A crash with `FATAL ... path_service ... Failed to get the path for 1001` is a macOS permission (the creator fixed it in System Settings → Privacy & Security for the terminal app); meanwhile `npx --yes @puppeteer/browsers@3.3.0 install chrome-headless-shell@stable --path ~/.cache/chrome-headless-shell` and `export HYPERFRAMES_BROWSER_PATH=<its chrome-headless-shell binary>` |
 | API keys (optional) | `.env.local` in the project folder, one `KEY=value` per line, never in chat, never committed | `PEXELS_API_KEY`, `PIXABAY_API_KEY` (stock B-roll); `EPIDEMIC_SOUND_API_KEY` |
 | GSAP | compose.py prints a note when it falls back to the CDN (the first render then needs internet) | optional local copy: `mkdir -p "$SK/assets/vendor" && curl -sL https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js -o "$SK/assets/vendor/gsap.min.js"` |
 | yt-dlp (optional) | `yt-dlp --version` | `brew install yt-dlp` or `pip install yt-dlp` |
 
 HyperFrames is pinned: one exact version in `$SK/package.json` and `package-lock.json`, installed with `npm ci`, and
-always called as `npx --no-install --prefix "$SK" hyperframes ...` (never bare `npx` on the package name: that installs whatever
-npm has, or runs a stale copy from the npx cache, with no prompt when unattended). The scripts stop with "run npm ci" when
-the pinned copy is missing. Bump the pin on purpose, after reading the HyperFrames changelog: edit the version, `npm
+always called by its path, `"$SK/node_modules/.bin/hyperframes" ...`, so a missing install fails instead of running
+something else (never `npx` on the package name: that installs whatever npm has, or runs a stale copy from the npx cache or a
+parent folder, with no prompt when unattended). The scripts stop with "run npm ci" when the pinned copy is missing or is not
+the version in `package.json`. Bump the pin on purpose, after reading the HyperFrames changelog: edit the version, `npm
 install` in `$SK`, run the tests and one render, commit both files, and move the `registry` commit in compose.py with it.
 
 Then, from the scripts folder (not from inside `tests/`): `cd "$SK/scripts" && python3 -m unittest tests`. The tests use
@@ -54,7 +55,7 @@ synthetic media and must end with `OK` (the media tests skip themselves without 
 - **What ships:** the scripts, `formats/`, and the fonts in `assets/fonts/` (DM Sans 400/500/700, SIL Open Font
   License), which compose.py stages into `public/fonts/` itself. **No sounds, images, logos or footage ship.** Keep yours
   in a shared folder that compose.py copies with `--shared DIR` (`DIR/sfx/`, `DIR/img/`, `DIR/img/thumbs/`): sounds from
-  your Epidemic Sound account (its connector) or the free HyperFrames library (`npx --no-install --prefix "$SK" hyperframes skills update media-use`
+  your Epidemic Sound account (its connector) or the free HyperFrames library (`"$SK/node_modules/.bin/hyperframes" skills update media-use`
   puts 19 effects in the media-use skill's `audio/assets/sfx/`, Pixabay Content License, no attribution needed); logos
   from the brands' own press kits or sites (see "Sourcing assets").
 - **Optional connectors:** Tella (screen tutorials) and Epidemic Sound. Without Tella, record the screen with anything.
@@ -212,7 +213,7 @@ dialog nobody sees.
 ```bash
 mkdir -p "$W/raw" "$W/public" && cp "<card or folder>/<clip>.MP4" "$W/raw/"     # eject the card only after the copy is confirmed
 ffmpeg -y -v error -i "$W/raw/<clip>.MP4" -vn -acodec pcm_s16le -ar 16000 -ac 1 "$W/audio-raw.wav"
-npx --no-install --prefix "$SK" hyperframes transcribe "$W/audio-raw.wav" -d "$W" --engine parakeet --json && mv "$W/transcript.json" "$W/transcript-raw.json"
+"$SK/node_modules/.bin/hyperframes" transcribe "$W/audio-raw.wav" -d "$W" --engine parakeet --json && mv "$W/transcript.json" "$W/transcript-raw.json"
 auto-editor "$W/raw/<clip>.MP4" --edit audio:-30dB --margin 0.12s,0.35s --export v1 -o "$W/speech.v1"   # speech chunks by the audio
 python3 "$SK/scripts/paper-cut.py" --transcript "$W/transcript-raw.json" --duration <seconds> --out-dir "$W" --speech "$W/speech.v1"
 python3 "$SK/scripts/dropped-runs.py" --transcript "$W/transcript-raw.json" --cut-list "$W/cut-list.json" --out "$W/DROPPED.md"
@@ -228,7 +229,7 @@ python3 "$SK/scripts/apply-cut.py" --input "$W/raw/<clip>.MP4" --cut-list "$W/cu
 ffmpeg -y -v error -i "$W/public/input-video.mp4" -vn -acodec pcm_s16le -ar 16000 -ac 1 "$W/audio.wav"
 #   Tella route (the video is re-cut in Tella): no 4K flat cut at all, the audio and cut-map.json only, in seconds:
 #   python3 "$SK/scripts/apply-cut.py" --input "$W/raw/source.mp4" --cut-list "$W/cut-list.json" --out "$W/audio.wav" --audio-only
-npx --no-install --prefix "$SK" hyperframes transcribe "$W/audio.wav" -d "$W" --engine parakeet --json      # transcript.json, in flat-cut time
+"$SK/node_modules/.bin/hyperframes" transcribe "$W/audio.wav" -d "$W" --engine parakeet --json      # transcript.json, in flat-cut time
 python3 "$SK/scripts/dead-air.py" "$W" --plan --opens-video      # --opens-video on the cut that opens the video
 PLAN=$(python3 "$SK/scripts/dead-air.py" "$W" --plan --opens-video | sed -n 's/^PLAN //p')
 python3 "$SK/scripts/patch-cut.py" --cut-list "$W/cut-list.json" ${=PLAN}   # every range in ONE call (zsh: ${=PLAN}; bash: $PLAN)
@@ -347,23 +348,23 @@ VIDEO="/path/to/flat-cut.mp4"; mkdir -p "$W/public" "$W/snaps"
 ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate,color_transfer \
   -show_entries format=duration -of json "$VIDEO" > "$W/metadata.json"
 ffmpeg -y -v error -i "$VIDEO" -vn -acodec pcm_s16le -ar 16000 -ac 1 "$W/audio.wav"
-npx --no-install --prefix "$SK" hyperframes transcribe "$W/audio.wav" -d "$W" --engine parakeet --json
+"$SK/node_modules/.bin/hyperframes" transcribe "$W/audio.wav" -d "$W" --engine parakeet --json
 # 2. Re-encode at the SOURCE resolution with dense keyframes, or the render freezes on seek (the Cut stage did this already)
 ffmpeg -y -v error -i "$VIDEO" -map 0:v:0 -map 0:a:0 -r 30 -c:v libx264 -crf 16 -preset fast -g 30 -keyint_min 30 \
   -pix_fmt yuv420p -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv \
   -movflags +faststart -c:a aac -b:a 256k -ar 48000 "$W/public/input-video.mp4"
 # 3. Only for text behind you: the subject matte
-npx --no-install --prefix "$SK" hyperframes remove-background "$W/public/input-video.mp4" -o "$W/public/subject-matte.webm" --quality best
+"$SK/node_modules/.bin/hyperframes" remove-background "$W/public/input-video.mp4" -o "$W/public/subject-matte.webm" --quality best
 # 4. Storyboard → compose → checks → snapshots (Gate B: Claude reads the sheet and fixes it before rendering)
 python3 "$SK/scripts/compose.py" --spec "$W/storyboard.json" --out "$W/public" --shared videos/_shared
-npx --no-install --prefix "$SK" hyperframes check "$W/public"
+"$SK/node_modules/.bin/hyperframes" check "$W/public"
 python3 "$SK/scripts/layout-check.py" --project "$W/public"     # every beat, fully built: 0 findings before snapshots
 python3 "$SK/scripts/beat-check.py" --index "$W/public/index.html" --transcript "$W/transcript.json"
 python3 "$SK/scripts/snap-beats.py" --project "$W"
 # 5. Render 4K: the 1920x1080 composition renders at 2x. --gpu ignores CRF, so give the bitrate (45M = YouTube's 2160p
 #    figure). About a minute per 30 s on a recent Mac; without a hardware encoder, drop --gpu.
 PRODUCER_BROWSER_GPU_MODE=hardware NODE_OPTIONS=--max-old-space-size=8192 \
-  npx --no-install --prefix "$SK" hyperframes render "$W/public" --resolution 4k --video-bitrate 45M --gpu --workers 4 -o "$W/output-4k-raw.mp4"
+  "$SK/node_modules/.bin/hyperframes" render "$W/public" --resolution 4k --video-bitrate 45M --gpu --workers 4 -o "$W/output-4k-raw.mp4"
 # 6. Full BT.709 tags (the render leaves them "unknown" and QuickTime shows faces darker and redder). Lossless.
 ffmpeg -y -v error -i "$W/output-4k-raw.mp4" -c copy -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
   -color_range tv -movflags +write_colr+faststart "$W/output-4k.mp4"
@@ -650,7 +651,7 @@ border: 3px solid rgba(255,255,255,.58); border-radius: 26px; box-shadow: 0 24px
   the tile under it swells to 1.75 on a smooth falloff and a tooltip names it. One driver tween, so any frame renders
   the same.
 - **4b. Site cutaway** (`site`). The homepage fills the frame ~3 s: a 62 px chrome bar, traffic-light dots, the bare
-  domain in a 21 px URL pill, no copy, a drift 1.00 → 1.06. From a real `npx --no-install --prefix "$SK" hyperframes capture` (optional `scroll`).
+  domain in a 21 px URL pill, no copy, a drift 1.00 → 1.06. From a real `"$SK/node_modules/.bin/hyperframes" capture` (optional `scroll`).
 - **4c. 3D floating browser\*.** A full-page capture in a 1340x830 window rising in already turned (rotateY 27→15°,
   rotateX 16→7°, z -420→0, 1.0 s `power3.out`), then a slow camera orbit toward it while the page scrolls (`scroll`, in
   displayed px); one sheen; `near` picks the edge closer to camera, `callout` rings a spot. No flip: the tilt only settles.
@@ -833,7 +834,7 @@ picture of the idea working.
   that ride it). Any element takes `at` (its word), `anchor` (the spoken phrase, for the record), `moves` [[dx, dy, t,
   dur]] and `dim` (t). A builder places every `at` from the transcript; the host's own anchor is the words spoken as it
   cuts in (else beat-check reads it EARLY). Snapshot every scene at `out - 0.4` with one call
-  (`npx --no-install --prefix "$SK" hyperframes snapshot public --no-end --at t1,t2,...`) and read each finished picture. Traps met building it:
+  (`"$SK/node_modules/.bin/hyperframes" snapshot public --no-end --at t1,t2,...`) and read each finished picture. Traps met building it:
   CSS `transform-box`/`transform-origin` on an SVG element that GSAP scales doubles the origin (a meter fill grew below
   its tube): give GSAP `transformOrigin` in the tween and no CSS transform at all; never name an element's text
   alignment `anchor` (it collided with the spoken anchor and pushed every anchored word off centre).
@@ -916,7 +917,7 @@ picture of the idea working.
   clicks inside face windows (the page is hidden) and second presses under 0.15 s apart.
 - **A thing you name in a joke gets its real picture** (say "chips" and two real bags sit either side of you): product
   photos from Open Food Facts (`cgi/search.pl?...&json=1`, swap `.400.jpg` for `.full.jpg`; CC BY-SA, so credit it),
-  cut out with `npx --no-install --prefix "$SK" hyperframes remove-background photo.jpg -o photo-cut.png` (pad a frame-filling photo 20% first),
+  cut out with `"$SK/node_modules/.bin/hyperframes" remove-background photo.jpg -o photo-cut.png` (pad a frame-filling photo 20% first),
   cropped to the alpha box, root-level `<img class="clip">` either side of you, in on the word with one pop.
 
 ## Camera
@@ -1121,7 +1122,7 @@ on purpose (a page drifting in its window, a word rising through a mask) carries
 
 ## Sourcing assets
 
-- **Tool logos:** the brand's press kit, or `npx --no-install --prefix "$SK" hyperframes capture <url>` and the `<svg>` out of `extracted/page.html`
+- **Tool logos:** the brand's press kit, or `"$SK/node_modules/.bin/hyperframes" capture <url>` and the `<svg>` out of `extracted/page.html`
   (the real vector; watch for `fill="none"` paths and near-black wordmarks, make white variants for dark plates). The
   media-use skill's `scripts/resolve.mjs --type logo --intent "..." --project .` is another route (also `image`, `icon`,
   `bgm`, `sfx`). Platform marks (TikTok, Instagram, X, Facebook, Threads, YouTube, YouTube Shorts) come from the

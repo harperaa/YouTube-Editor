@@ -96,6 +96,30 @@ class HyperFramesPinned(unittest.TestCase):
             self.assertIn('return ["npx", "--no-install", "--prefix", SKILL, "hyperframes", *args]', src, f)
             self.assertIn('"node_modules", ".bin", "hyperframes"', src, f)   # stops when `npm ci` has not run
 
+    def test_docs_call_the_skill_local_binary(self):
+        # npx on the package name falls back to its cache (or a parent node_modules) when `npm ci` has not run
+        root = os.path.dirname(os.path.dirname(os.path.dirname(SKILL)))
+        docs = [os.path.join(SKILL, "SKILL.md")] + [os.path.join(root, f) for f in ("README.md", "SETUP.md", "CLAUDE.md", "PROMPTS.md")]
+        hits = [(os.path.basename(f), n + 1) for f in docs if os.path.exists(f)
+                for n, ln in enumerate(read(f).splitlines()) if re.search(r"npx[^`\n]*hyperframes", ln)]
+        self.assertEqual(hits, [])
+        self.assertIn('`"$SK/node_modules/.bin/hyperframes" --version`', read(os.path.join(SKILL, "SKILL.md")))
+
+    def test_hf_runs_only_the_pinned_version(self):
+        # each script's hf(), run in a subprocess against a fake skill folder: right version, stale version, no install
+        for installed, want in (("0.9.65", "ARGV ['npx', '--no-install', '--prefix', SKILLDIR, 'hyperframes', '--version']"),
+                                ("0.10.2", "HyperFrames 0.10.2 is installed but 0.9.65 is pinned: run `npm ci`"),
+                                (None, "pinned HyperFrames is not installed: run `npm ci`")):
+            d = scratch(self)
+            write(os.path.join(d, "package.json"), {"dependencies": {"hyperframes": "0.9.65"}})
+            if installed:
+                write(os.path.join(d, "node_modules", ".bin", "hyperframes"), "")
+                write(os.path.join(d, "node_modules", "hyperframes", "package.json"), {"version": installed})
+            for f in ("join-check.py", "transcribe-windows.py", "layout-check.py", "snap-beats.py", "overlay-patches.py"):
+                r = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "hf_probe.py"), os.path.join(SCRIPTS, f), d],
+                                   capture_output=True, text=True)
+                self.assertIn(want.replace("SKILLDIR", repr(d)), r.stdout + r.stderr, (f, installed))
+
     def test_registry_is_not_a_moving_branch(self):
         src = read(os.path.join(SCRIPTS, "compose.py"))
         self.assertNotIn("hyperframes/main/registry", src)
