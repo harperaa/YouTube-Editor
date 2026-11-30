@@ -149,9 +149,14 @@ for k in range(len(S) - 1):
 # Kept words are grouped into RUNS: consecutive kept words of one sentence. A run ends where dropped words (a
 # mid-sentence restart) follow it, and that run's audio is clamped at the first dropped word, so the restart is
 # really cut out of the sound, not only struck from the text (not only a restart at the head of a sentence).
+# The same clamp applies when the next word opens a REMOVED sentence (a flub before "cut that.", a filler retake):
+# said without a pause it shares the kept line's speech chunk, and the chunk end would play it.
+# "clamp" is the latest time the run's audio may end (already guarded), or None.
+GUARD = 0.025
 kept_words = [words[i] for s in S if not s["remove"] for i in s["idx"]]
 removed += [{"start": round(s["start"], 3), "end": round(s["end"], 3), "reason": s["remove"], "text": s["text"]}
             for s in S if s["remove"]]
+removed_words = {i for s, idx in zip(S, sentences) if s["remove"] for i in idx}
 runs = []
 for s in S:
     if s["remove"]: continue
@@ -159,10 +164,12 @@ for s in S:
     for k in s["idx"]:
         if run and k != run[-1] + 1:
             if len(run) > 2:   # a one- or two-word head before a restart ("or", "so the") folds into the restart
-                runs.append({"idx": run, "clamp": words[run[-1] + 1]["start"]})
+                runs.append({"idx": run, "clamp": words[run[-1] + 1]["start"] - 0.02})
             run = []
         run.append(k)
-    if run: runs.append({"idx": run, "clamp": None})
+    if run:
+        nxt = run[-1] + 1
+        runs.append({"idx": run, "clamp": words[nxt]["start"] - GUARD if nxt in removed_words else None})
 segments = []
 if args.speech and kept_words:
     d = json.load(open(args.speech)); num, den = [int(x) for x in str(d.get("timebase", "30/1")).split("/")]; fps = num / den
@@ -176,7 +183,7 @@ if args.speech and kept_words:
             segments.append({"start": w0 - args.before, "end": min(wend + args.after, r["clamp"] or 1e9)}); continue
         for n, (a, b) in enumerate(hit):
             st = (w0 - args.before) if n == 0 else a   # first chunk: start on the ASR word, so a restart sharing the chunk is cut
-            en = b if r["clamp"] is None or n < len(hit) - 1 else min(b, r["clamp"] - 0.02)
+            en = b if r["clamp"] is None else min(b, r["clamp"])   # every chunk: none may run past the dropped words
             if en > st: segments.append({"start": st, "end": en})
     for i in range(1, len(segments)):
         g = segments[i]["start"] - segments[i - 1]["end"]
@@ -196,7 +203,7 @@ elif kept_words:
                 seg_start = w["start"] - args.before
             prev_end = max(prev_end, w["end"])
         end = min(args.duration, prev_end + (args.tail if r is runs[-1] else args.after))
-        if r["clamp"] is not None: end = min(end, r["clamp"] - 0.02)
+        if r["clamp"] is not None: end = min(end, r["clamp"])
         segments.append({"start": seg_start, "end": end})
 merged = []
 for seg in segments:

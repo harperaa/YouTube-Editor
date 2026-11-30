@@ -242,7 +242,8 @@ check on the cut list costs a few minutes of audio (the early mode builds the cu
 **paper-cut.py** keeps the **last take** of every line, cuts restarts inside a sentence from the audio, drops other takes
 of the same beat, honours "cut that / scratch that / let me redo / start over / take two" (the marker and the sentence
 before it go), drops short false starts and trims long pauses. A later take that only adds a leading filler ("So, ...")
-loses to the clean earlier take.
+loses to the clean earlier take. A removed sentence said in the same breath as the kept line before it is cut from the
+audio too: that line ends 0.025 s before the first removed word, not at the end of the shared speech chunk.
 
 **Where it misreads (fix with hand-cut.py):** a list read as restarts ("candles, soap, t-shirts"); a spoken slate; a
 retake with the wrong number in it; one sentence retaken many times without a pause (Parakeet merges the takes and the
