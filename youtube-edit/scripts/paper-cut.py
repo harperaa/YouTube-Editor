@@ -20,7 +20,7 @@ Passes, in order:
 Usage:
   python3 paper-cut.py --transcript transcript.json --duration 187.19 --out-dir videos/proj
 """
-import argparse, json, re, difflib, os
+import argparse, bisect, json, re, difflib, os
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--transcript", required=True)
@@ -149,14 +149,14 @@ for k in range(len(S) - 1):
 # Kept words are grouped into RUNS: consecutive kept words of one sentence. A run ends where dropped words (a
 # mid-sentence restart) follow it, and that run's audio is clamped at the first dropped word, so the restart is
 # really cut out of the sound, not only struck from the text (not only a restart at the head of a sentence).
-# The same clamp applies when the next word opens a REMOVED sentence (a flub before "cut that.", a filler retake):
-# said without a pause it shares the kept line's speech chunk, and the chunk end would play it.
-# "clamp" is the latest time the run's audio may end (already guarded), or None.
+# The same holds for every word no run plays (a REMOVED sentence: a flub before "cut that.", a filler retake; a
+# folded restart head): said without a pause it shares a kept line's speech chunk, and the chunk end would play it.
+# So each run's audio ends GUARD s before the first unplayed word after it ("clamp"), even when a short kept line sits
+# in between and is dropped later, and starts no earlier than the end of the last unplayed word before it ("floor").
 GUARD = 0.025
 kept_words = [words[i] for s in S if not s["remove"] for i in s["idx"]]
 removed += [{"start": round(s["start"], 3), "end": round(s["end"], 3), "reason": s["remove"], "text": s["text"]}
             for s in S if s["remove"]]
-removed_words = {i for s, idx in zip(S, sentences) if s["remove"] for i in idx}
 runs = []
 for s in S:
     if s["remove"]: continue
@@ -164,12 +164,20 @@ for s in S:
     for k in s["idx"]:
         if run and k != run[-1] + 1:
             if len(run) > 2:   # a one- or two-word head before a restart ("or", "so the") folds into the restart
-                runs.append({"idx": run, "clamp": words[run[-1] + 1]["start"] - 0.02})
+                runs.append({"idx": run})
             run = []
         run.append(k)
-    if run:
-        nxt = run[-1] + 1
-        runs.append({"idx": run, "clamp": words[nxt]["start"] - GUARD if nxt in removed_words else None})
+    if run: runs.append({"idx": run})
+played = {k for r in runs for k in r["idx"]}
+unplayed = [i for i in range(len(words)) if i not in played]
+unplayed_starts = [words[i]["start"] for i in unplayed]
+for r in runs:
+    after = bisect.bisect_right(unplayed, r["idx"][-1])
+    r["clamp"] = words[unplayed[after]]["start"] - GUARD if after < len(unplayed) else None
+    before = bisect.bisect_left(unplayed, r["idx"][0]) - 1
+    w0 = words[r["idx"][0]]["start"]
+    r["floor"] = min(words[unplayed[before]]["end"], w0) if before >= 0 else None
+def floored(t, r): return t if r["floor"] is None else max(t, r["floor"])
 segments = []
 if args.speech and kept_words:
     d = json.load(open(args.speech)); num, den = [int(x) for x in str(d.get("timebase", "30/1")).split("/")]; fps = num / den
@@ -180,9 +188,10 @@ if args.speech and kept_words:
         wend = words[r["idx"][-1]]["end"]
         hit = [c for c in chunks if c[1] > w0 - 0.3 and c[0] < w1 + 0.2]
         if not hit:
-            segments.append({"start": w0 - args.before, "end": min(wend + args.after, r["clamp"] or 1e9)}); continue
+            segments.append({"start": floored(w0 - args.before, r), "end": min(wend + args.after, r["clamp"] or 1e9)}); continue
         for n, (a, b) in enumerate(hit):
             st = (w0 - args.before) if n == 0 else a   # first chunk: start on the ASR word, so a restart sharing the chunk is cut
+            st = floored(st, r)
             en = b if r["clamp"] is None else min(b, r["clamp"])   # every chunk: none may run past the dropped words
             if en > st: segments.append({"start": st, "end": en})
     for i in range(1, len(segments)):
@@ -192,7 +201,7 @@ if args.speech and kept_words:
 elif kept_words:
     for r in runs:
         rw = [words[k] for k in r["idx"]]
-        seg_start = max(0.0, rw[0]["start"] - args.head if not segments else rw[0]["start"] - args.before)
+        seg_start = floored(max(0.0, rw[0]["start"] - args.head if not segments else rw[0]["start"] - args.before), r)
         prev_end = rw[0]["end"]
         for w in rw[1:]:
             gap = w["start"] - prev_end
@@ -209,7 +218,10 @@ merged = []
 for seg in segments:
     seg = {"start": max(0.0, seg["start"]), "end": min(args.duration, seg["end"])}
     if seg["end"] - seg["start"] < 0.2: continue
-    if merged and seg["start"] - merged[-1]["end"] < 0.12: merged[-1]["end"] = seg["end"]
+    # join a near segment, unless an unplayed word starts in the gap (a short removed sentence would come back)
+    lo = merged[-1]["end"] if merged else 0.0
+    between = bisect.bisect_right(unplayed_starts, seg["start"]) > bisect.bisect_left(unplayed_starts, lo)
+    if merged and seg["start"] - lo < 0.12 and not between: merged[-1]["end"] = max(lo, seg["end"])
     else: merged.append(seg)
 segments = [{"start": round(s["start"], 3), "end": round(s["end"], 3)} for s in merged]
 kept_total = sum(s["end"] - s["start"] for s in segments)

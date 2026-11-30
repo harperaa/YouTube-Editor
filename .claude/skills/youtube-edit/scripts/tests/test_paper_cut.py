@@ -75,6 +75,49 @@ class PaperCut(unittest.TestCase):
         cl = self.cut(words(*TAKE, *FILLER_RETAKE, *KEPT_2))
         self.assert_removed_words_not_kept(cl, FILLER_RETAKE)
 
+    # --- PR #10 review: an earlier kept line must not reach over a short kept line into the removed words ---
+    def test_speech_flub_after_a_short_kept_line_is_cut_from_audio(self):
+        # "Oh." is kept but its own segment is under 0.2 s and dropped; "...channel." must still stop before the flub
+        line = [("Welcome", 0.50, 0.75), ("back", 0.75, 0.95), ("to", 0.95, 1.05), ("the", 1.05, 1.15), ("channel.", 1.15, 1.40)]
+        flub = [(t, round(s - 0.44, 3), round(e - 0.44, 3)) for t, s, e in FLUB]   # starts at 1.46 s
+        cl = self.cut(words(*line, ("Oh.", 1.40, 1.46), *flub, *KEPT_2), [(0.4, 4.2), (4.9, 6.9)])
+        self.assert_removed_words_not_kept(cl, flub)
+
+    def test_transcript_only_flub_after_a_short_kept_line_is_cut_from_audio(self):
+        line = [("Welcome", 0.50, 0.75), ("back", 0.75, 0.95), ("to", 0.95, 1.05), ("the", 1.05, 1.15), ("channel.", 1.15, 1.40)]
+        flub = [(t, round(s - 0.44, 3), round(e - 0.44, 3)) for t, s, e in FLUB]
+        cl = self.cut(words(*line, ("Oh.", 1.40, 1.46), *flub, *KEPT_2))
+        self.assert_removed_words_not_kept(cl, flub)
+
+    # --- PR #10 review: the final merge of near segments must not join back a short removed sentence ---
+    SHORT = [("We", 0.50, 0.80), ("ship.", 0.80, 1.20)]
+    SHORT_RETAKE = [("So", 1.20, 1.27), ("we", 1.27, 1.33), ("ship.", 1.33, 1.40)]   # 0.20 s, removed (filler retake)
+    AFTER = [("Let's", 1.40, 1.70), ("talk", 1.70, 2.00), ("about", 2.00, 2.20), ("cameras.", 2.20, 2.50)]
+
+    def test_speech_short_removed_sentence_is_not_merged_back(self):
+        cl = self.cut(words(*self.SHORT, *self.SHORT_RETAKE, *self.AFTER), [(0.4, 2.8)])
+        self.assert_removed_words_not_kept(cl, self.SHORT_RETAKE)
+        self.assertEqual(len(cl["kept"]), 2, cl["kept"])
+
+    def test_transcript_only_short_removed_sentence_is_not_merged_back(self):
+        cl = self.cut(words(*self.SHORT, *self.SHORT_RETAKE, *self.AFTER))
+        self.assert_removed_words_not_kept(cl, self.SHORT_RETAKE)
+        self.assertEqual(len(cl["kept"]), 2, cl["kept"])
+
+    # --- a mid-sentence restart is still cut from the audio (the older clamp this change generalises) ---
+    RESTART = [("Okay", 0.50, 0.70), ("so", 0.70, 0.85), ("this", 0.85, 1.00), ("week", 1.00, 1.30),
+               ("today", 1.30, 1.60), ("ChatGPT", 1.60, 2.00), ("made", 2.00, 2.20), ("the,", 2.20, 2.40),   # the restart
+               ("today", 2.40, 2.70), ("ChatGPT", 2.70, 3.10), ("made", 3.10, 3.30), ("the", 3.30, 3.40),
+               ("craziest", 3.40, 3.90), ("thing.", 3.90, 4.10)]
+
+    def test_restart_is_still_cut_in_both_modes(self):
+        for chunks in ([(0.4, 4.3), (4.9, 6.9)], None):
+            cl = self.cut(words(*self.RESTART, *KEPT_2), chunks)
+            self.assertEqual([r["text"] for r in cl["removed"] if r["reason"] == "restart"], ["today ChatGPT made the,"])
+            self.assert_removed_words_not_kept(cl, self.RESTART[4:8])
+            self.assertTrue(any(s["start"] <= 0.5 for s in cl["kept"]), cl["kept"])        # "Okay so this week" plays
+            self.assertTrue(any(s["start"] <= 2.40 and s["end"] >= 4.10 for s in cl["kept"]), cl["kept"])   # so does the final take
+
     # --- current behaviour kept: with no removed sentence after it, a run ends where the audio says speech ends ---
     def test_speech_without_removed_sentence_ends_on_chunk_end(self):
         cl = self.cut(words(*KEPT_1, *KEPT_2), [(0.4, 2.4), (4.9, 6.9)])
