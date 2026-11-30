@@ -20,6 +20,19 @@ class ComposeEscapesText(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return read(os.path.join(d, "public", "index.html"))
 
+    def test_anchor_with_gt_still_reaches_beat_check(self):
+        # a list item's text is its default anchor; a raw ">" in data-anchor ended beat-check's tag parse at that
+        # character, so the item's timing went unchecked without a word
+        page = self.build([{"type": "list", "id": "ls", "in": 1.0, "out": 9.0, "anchor": "-",
+                            "items": [["Candles > soap", 6.24]]}])
+        d = scratch(self)
+        index = write(os.path.join(d, "index.html"), page)
+        tr = write(os.path.join(d, "transcript.json"), {"words": [{"text": "Candles", "start": 6.45, "end": 6.9},
+                                                                  {"text": "soap", "start": 7.12, "end": 7.5}]})
+        r = run("beat-check.py", "--index", index, "--transcript", tr)
+        self.assertNotIn('data-anchor="Candles > soap"', page)
+        self.assertRegex(r.stdout, r"ls-i0 .*Candles > soap", r.stdout + r.stderr)   # the item was checked
+
     def assertNoPayload(self, page):
         for bad in ("<script>alert(", 'onerror="alert'):
             self.assertNotIn(bad, page)
@@ -98,9 +111,13 @@ class HyperFramesPinned(unittest.TestCase):
 
     def test_docs_call_the_skill_local_binary(self):
         # npx on the package name falls back to its cache (or a parent node_modules) when `npm ci` has not run
-        root = os.path.dirname(os.path.dirname(os.path.dirname(SKILL)))
+        # the repo root: three up from the installed copy (.claude/skills/youtube-edit), one up from the kit copy
+        up = 3 if os.path.basename(os.path.dirname(SKILL)) == "skills" else 1
+        root = SKILL
+        for _ in range(up): root = os.path.dirname(root)
         docs = [os.path.join(SKILL, "SKILL.md")] + [os.path.join(root, f) for f in ("README.md", "SETUP.md", "CLAUDE.md", "PROMPTS.md")]
-        hits = [(os.path.basename(f), n + 1) for f in docs if os.path.exists(f)
+        for f in docs: self.assertTrue(os.path.exists(f), f)                 # a missing doc fails, never skips the scan
+        hits = [(os.path.basename(f), n + 1) for f in docs
                 for n, ln in enumerate(read(f).splitlines()) if re.search(r"npx[^`\n]*hyperframes", ln)]
         self.assertEqual(hits, [])
         self.assertIn('`"$SK/node_modules/.bin/hyperframes" --version`', read(os.path.join(SKILL, "SKILL.md")))

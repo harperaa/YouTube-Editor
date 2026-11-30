@@ -78,7 +78,7 @@ Check it all with:
 SK=.claude/skills/youtube-edit      # or SK=~/.claude/skills/youtube-edit for a global install
 node -v && (cd "$SK" && npm ci) && "$SK/node_modules/.bin/hyperframes" --version && "$SK/node_modules/.bin/hyperframes" doctor
 ffmpeg -version && python3 -c "import numpy" && auto-editor --version
-cd "$SK/scripts" && python3 -m unittest tests   # must end with OK
+(cd "$SK/scripts" && python3 -m unittest tests)   # must end with OK
 ```
 
 ### API keys (optional)

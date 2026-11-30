@@ -695,7 +695,7 @@ def attr_anchor(anchor):
     """'-' marks a beat that is deliberately not tied to a spoken word (beat-check skips it)."""
     if anchor == "-":
         return ' data-unanchored="1"'
-    return ' data-anchor="%s"' % anchor.replace('"', "&quot;") if anchor else ""
+    return ' data-anchor="%s"' % aesc(anchor) if anchor else ""   # a raw ">" ends beat-check's tag parse
 
 def reveal_item(sel, t, gap):
     """open a collapsed list item at t: it was in layout (and in the card's width) from the first frame, hidden"""
