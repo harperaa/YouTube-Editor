@@ -26,13 +26,6 @@ split = urllib.parse.urlsplit(url)
 base = split.scheme + "://" + split.netloc + split.path.rsplit("/", 1)[0] + "/"
 query = split.query
 
-class WebOnlyRedirect(urllib.request.HTTPRedirectHandler):
-    # the default handler also follows a redirect to ftp://, which would get past get()'s scheme check
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if urllib.parse.urlsplit(newurl).scheme not in ("https", "http"):
-            sys.exit("refusing redirect to non-http(s) URL: %s" % newurl.split("?")[0][:120])
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-web = urllib.request.build_opener(WebOnlyRedirect)
 def get(u):
     # playlists may name any URI; urlopen would also read file:// (a local file spliced into the MP4), so web only
     if urllib.parse.urlsplit(u).scheme not in ("https", "http"): sys.exit("refusing non-http(s) URL in playlist: %s" % u.split("?")[0][:120])
@@ -56,10 +49,11 @@ def refuse(u, what=""):
     sys.exit("refusing %s%s: not https on a Tella host (%s); --allow-host adds one" % (what, u.split("?")[0][:120], ", ".join(TELLA_HOSTS)))
 
 class TellaRedirects(urllib.request.HTTPRedirectHandler):     # a redirect is checked like any other URL before it is followed
+    # (https on a Tella host, so a redirect to ftp:// or file:// is refused too; the default handler follows ftp://)
     def redirect_request(self, req, fp, code, msg, hdrs, newurl):
         if not tella_url_ok(newurl, args.allow_host): refuse(newurl, "redirect to ")
         return super().redirect_request(req, fp, code, msg, hdrs, newurl)
-urllib.request.install_opener(urllib.request.build_opener(TellaRedirects))
+web = urllib.request.build_opener(TellaRedirects)            # get() fetches through this opener, never plain urlopen
 
 _fetch = get
 def get(u):

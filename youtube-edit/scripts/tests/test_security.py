@@ -136,6 +136,9 @@ def fake(u, timeout=None):
     asked.append(u.split("?")[0])
     return R(pages[u.split("?")[0]].encode())
 urllib.request.urlopen = fake
+class O:                                        # the script fetches through its own opener (build_opener), not urlopen
+    def open(self, u, timeout=None): return fake(u, timeout)
+urllib.request.build_opener = lambda *h: O()
 sys.argv = ["tella-pull-source.py"] + %r
 try:
     runpy.run_path(%r, run_name="__main__")
@@ -173,7 +176,8 @@ class TellaPullSourceHosts(unittest.TestCase):
 
     def test_refuses_a_redirect_off_tella(self):
         base = "https://media.tella.tv/v/"
-        for target in ("https://evil.example/steal.m3u8?sig=abc", "http://media.tella.tv/v/video.m3u8?sig=abc"):
+        for target in ("https://evil.example/steal.m3u8?sig=abc", "http://media.tella.tv/v/video.m3u8?sig=abc",
+                       "ftp://media.tella.tv/v/video.m3u8?sig=abc"):
             pages = {base + "master.m3u8": ("redirect", target)}
             r = self.pull(pages, "--url", base + "master.m3u8?sig=abc", harness=TELLA_NET)
             self.assertNotEqual(r.returncode, 0, target)
