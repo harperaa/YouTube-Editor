@@ -91,6 +91,21 @@ class StockSearch(unittest.TestCase):
         self.assertIn("--proto =https", read(os.path.join(d, "argv")))
         self.assertIn("key=SEKRETKEY123", read(os.path.join(d, "stdin")))
 
+    def test_pexels_key_not_on_curl_command_line(self):
+        # Pexels sends its key as an Authorization header (the config's `header =` line), not in the URL
+        import subprocess, sys
+        from .helpers import SCRIPTS
+        d = scratch(self)
+        fake = write(os.path.join(d, "bin", "curl"), '#!/bin/sh\necho "$@" > "%s/argv"\ncat > "%s/stdin"\necho \'{"videos": []}\'\n' % (d, d))
+        os.chmod(fake, 0o755)
+        env = dict(os.environ, PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"], PEXELS_API_KEY="PXSEKRET456")
+        env.pop("PIXABAY_API_KEY", None)
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "stock-search.py"), "--slot", "k", "--q", "office", "--out-dir", d,
+                            "--provider", "pexels"], capture_output=True, text=True, env=env, cwd=d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("PXSEKRET456", read(os.path.join(d, "argv")))
+        self.assertIn('header = "Authorization: PXSEKRET456"', read(os.path.join(d, "stdin")))
+
     def test_download_url_follows_double_dash(self):
         import subprocess, sys
         from .helpers import SCRIPTS
@@ -128,6 +143,23 @@ class TellaPullSource(unittest.TestCase):
         d = scratch(self)
         r = run("tella-pull-source.py", "--url", "file://" + write(os.path.join(d, "m.m3u8"), "#EXTM3U\n"), "--out", os.path.join(d, "o.mp4"))
         self.assertNotEqual(r.returncode, 0); self.assertIn("refusing", r.stderr)
+
+    def test_refuses_a_redirect_to_ftp(self):
+        # urllib's default redirect handler follows http -> ftp:// redirects, which would get past get()'s scheme check
+        import http.server, threading
+        d = scratch(self)
+        class Redirect(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302); self.send_header("Location", "ftp://127.0.0.1:9/secret.m3u8"); self.end_headers()
+            def log_message(self, *a): pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+        out = os.path.join(d, "out.mp4")
+        r = run("tella-pull-source.py", "--url", "http://127.0.0.1:%d/master.m3u8?sig=abc" % srv.server_address[1], "--out", out)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("refusing redirect to non-http(s) URL", r.stderr)
+        self.assertFalse(os.path.exists(out))
 
 
 class TranscribeWindows(unittest.TestCase):

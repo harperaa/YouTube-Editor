@@ -25,10 +25,17 @@ split = urllib.parse.urlsplit(url)
 base = split.scheme + "://" + split.netloc + split.path.rsplit("/", 1)[0] + "/"
 query = split.query
 
+class WebOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    # the default handler also follows a redirect to ftp://, which would get past get()'s scheme check
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme not in ("https", "http"):
+            sys.exit("refusing redirect to non-http(s) URL: %s" % newurl.split("?")[0][:120])
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+web = urllib.request.build_opener(WebOnlyRedirect)
 def get(u):
     # playlists may name any URI; urlopen would also read file:// (a local file spliced into the MP4), so web only
     if urllib.parse.urlsplit(u).scheme not in ("https", "http"): sys.exit("refusing non-http(s) URL in playlist: %s" % u.split("?")[0][:120])
-    with urllib.request.urlopen(u, timeout=120) as r: return r.read()
+    with web.open(u, timeout=120) as r: return r.read()
 def signed(rel):
     if rel.startswith("http"): full = rel
     else: full = urllib.parse.urljoin(base, rel)
