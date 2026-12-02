@@ -31,7 +31,8 @@ storyboard.json:
     {"type": "pointer", "id": "pt", "in": 27.5, "out": 29.98}
   ],
   "camera": [["creep", 0.3, 5.4, 1.10], ["set", 9.70, 1.0], ["punch", 18.30, 1.18], ["release", 21.0, 0.5]],
-  "raw_html": "", "raw_js": ""
+  "raw_html": "", "raw_js": "",
+  "gsap_plugins": ["SplitText", "DrawSVGPlugin"]      # optional: staged from assets/vendor and registered, for raw_js
 }
 B-roll beats (full-frame takeovers on the brand wash, hard cut in/out, optional "transition": "zoomthrough" | "punch"):
     {"type":"site",  "id":"st", "src":"img/site.png", "domain":"example.com/pricing", "scroll":500, "in":..,"out":..}
@@ -154,6 +155,23 @@ GSAP_SRC = "vendor/gsap.min.js" if os.path.exists(os.path.join(OUT, "vendor", "g
 if GSAP_SRC == GSAP_CDN:
     print("note: no local gsap.min.js, the page loads GSAP from %s (drop a copy in %s to render offline)"
           % (GSAP_CDN, os.path.join(SKILL, "assets", "vendor")))
+# GSAP plugins a hand-built scene asks for ("gsap_plugins": ["SplitText", "DrawSVGPlugin", ...]): staged from
+# assets/vendor/<name>.min.js (GSAP 3.14.2, all free) and registered before the timeline is built.
+GSAP_PLUGINS = ("SplitText", "DrawSVGPlugin", "MorphSVGPlugin", "MotionPathPlugin", "Flip", "ScrambleTextPlugin", "CustomEase")
+_plug_tags = []
+for _pn in S.get("gsap_plugins") or []:
+    if _pn not in GSAP_PLUGINS:
+        sys.exit("gsap_plugins: %r is not one of %s" % (_pn, ", ".join(GSAP_PLUGINS)))
+    _pf = os.path.join(SKILL, "assets", "vendor", _pn + ".min.js")
+    if os.path.exists(_pf):
+        stage(_pf, os.path.join(OUT, "vendor", _pn + ".min.js"))
+        _plug_tags.append('    <script src="vendor/%s.min.js"></script>' % _pn)
+    else:
+        _plug_tags.append('    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/%s.min.js"></script>' % _pn)
+        print("note: no local %s.min.js, the page loads it from the CDN" % _pn)
+GSAP_TAGS = '<script src="%s"></script>' % GSAP_SRC
+if _plug_tags:
+    GSAP_TAGS += "\n" + "\n".join(_plug_tags) + "\n    <script>window.gsap.registerPlugin(%s);</script>" % ", ".join(S["gsap_plugins"])
 if args.shared:
     # img/ is staged with its subfolders (img/thumbs/, img/logos/...), so a beat's "img/logos/x.svg" resolves;
     # sfx/ takes files only (keep original downloads in a sibling folder, not inside sfx/)
@@ -2249,7 +2267,7 @@ page = """<!doctype html>
     </div>
 
 %s%s%s
-    <script src="%s"></script>
+    %s
     <script>
       (function () {
         document.querySelectorAll('.lower').forEach(function (el) {
@@ -2278,7 +2296,7 @@ page = """<!doctype html>
 </body>
 </html>
 """ % (CSS, S["id"], D, S.get("video", "input-video.mp4"), D, "".join(html_parts), S.get("raw_html", ""), "".join(audio_parts),
-       GSAP_SRC, HELPERS, "\n        ".join(cam), "\n        ".join(js_parts), S.get("raw_js", ""), D, S["id"])
+       GSAP_TAGS, HELPERS, "\n        ".join(cam), "\n        ".join(js_parts), S.get("raw_js", ""), D, S["id"])
 open(os.path.join(OUT, "index.html"), "w").write(page)
 open(os.path.join(OUT, "hyperframes.json"), "w").write(json.dumps({
     "$schema": "https://hyperframes.heygen.com/schema/hyperframes.json",

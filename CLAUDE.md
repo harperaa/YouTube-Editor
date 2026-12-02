@@ -54,7 +54,8 @@ fixes and moves on; the user reviews only the finished delivery and its `REPORT.
 2. **Storyboard** (`storyboard.json`, **Gate B**, with `snaps/sheet.png`). It is both the review artifact and
    the source of truth: beats (`type`, `id`, `in`, `out`, `anchor` phrase), `camera` moves, `tag`, `loops`, and
    `raw_html`/`raw_js` escape hatches. `compose.py` turns it into `public/index.html` (HyperFrames page, GSAP timeline,
-   fonts staged into `public/fonts/`, `--shared` assets copied in). `formats/claude_chat.py` is a format plugin.
+   fonts staged into `public/fonts/`, `--shared` assets copied in). `formats/` holds format plugins (`claude_chat.py`, `concept.py`, and `stage.py`, the default explainer: a dark stage where glass
+   UI builds on the words, one earshot UI sound per on-screen event, written to `public/sfx-cues.json`, which `overlay-patches.py` mixes in).
    `beat-check.py` verifies every anchored element enters 0.10 to 0.60 s before its word against `transcript.json`;
    `snap-beats.py` snapshots each beat; `gap-scan.py` checks long-form coverage density;
    `layout-check.py` runs `hyperframes check` at every beat's fully built moment (text outside its card or the frame).

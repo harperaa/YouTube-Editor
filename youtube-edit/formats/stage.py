@@ -46,7 +46,7 @@ import html as _html
 
 CY = "10,240,240"
 CLAUDE = "#D97757"
-SFX_VOL = {"whoosh": .20, "pop": .34, "tick": .26, "click": .30, "toggle": .30, "select": .20, "key": .24, "scan": .12,
+SFX_VOL = {"whoosh": .45, "pop": .34, "tick": .26, "click": .30, "toggle": .30, "select": .20, "key": .24, "scan": .12,
            "success": .20, "thock": .30, "swoosh-out": .14, "count": .14}
 DEFAULT_SFX = {"window": "pop", "rows": "tick", "cards": "pop", "toggle": "toggle", "checks": "tick", "grid": "pop",
                "count": "thock", "big": "thock", "keys": "key", "timeline": "pop", "vs": "pop", "type": "typing",
