@@ -59,6 +59,126 @@ class StockSearch(unittest.TestCase):
         self.assertEqual(s[0]["licence"], "Pixabay Content License")
         self.assertIn("`pixabay:2`", read(os.path.join(d, "shortlist-ceo.md")))
 
+    def test_non_https_urls_never_reach_curl(self):
+        d = scratch(self)
+        resp = write(os.path.join(d, "resp.json"), {"videos": [
+            {"id": 1, "url": "https://pexels.com/v/1", "user": {"name": "a"}, "duration": 5, "image": "file:///etc/hosts",
+             "video_files": [{"width": 3840, "height": 2160, "link": "file:///etc/hosts"}]},
+            {"id": 2, "url": "https://pexels.com/v/2", "user": {"name": "b"}, "duration": 5, "image": "-o/tmp/x",
+             "video_files": [{"width": 1920, "height": 1080, "link": "https://x/2.mp4"}]}]})
+        r = run("stock-search.py", "--slot", "s", "--out-dir", d, "--provider", "pexels", "--from-json", resp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        s = load(os.path.join(d, "shortlist-s.json"))
+        self.assertEqual([(h["id"], h["url"], h["thumb"]) for h in s], [(2, "https://x/2.mp4", None)])
+        # a hand-edited shortlist is checked again at pick time
+        write(os.path.join(d, "shortlist-s.json"), [dict(s[0], id=9, url="file:///etc/hosts")])
+        r = run("stock-search.py", "--slot", "s", "--out-dir", d, "--pick", "pexels:9")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("not an https URL", r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(d, "raw", "s-9.mp4")))
+
+    def test_api_key_not_on_curl_command_line(self):
+        import subprocess, sys
+        from .helpers import SCRIPTS
+        d = scratch(self)
+        fake = write(os.path.join(d, "bin", "curl"), '#!/bin/sh\necho "$@" > "%s/argv"\ncat > "%s/stdin"\necho \'{"hits": []}\'\n' % (d, d))
+        os.chmod(fake, 0o755)
+        env = dict(os.environ, PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"], PIXABAY_API_KEY="SEKRETKEY123")
+        env.pop("PEXELS_API_KEY", None)
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "stock-search.py"), "--slot", "k", "--q", "office", "--out-dir", d,
+                            "--provider", "pixabay"], capture_output=True, text=True, env=env, cwd=d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("SEKRETKEY123", read(os.path.join(d, "argv")))
+        self.assertIn("--proto =https", read(os.path.join(d, "argv")))
+        self.assertIn("key=SEKRETKEY123", read(os.path.join(d, "stdin")))
+
+    def test_pexels_key_not_on_curl_command_line(self):
+        # Pexels sends its key as an Authorization header (the config's `header =` line), not in the URL
+        import subprocess, sys
+        from .helpers import SCRIPTS
+        d = scratch(self)
+        fake = write(os.path.join(d, "bin", "curl"), '#!/bin/sh\necho "$@" > "%s/argv"\ncat > "%s/stdin"\necho \'{"videos": []}\'\n' % (d, d))
+        os.chmod(fake, 0o755)
+        env = dict(os.environ, PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"], PEXELS_API_KEY="PXSEKRET456")
+        env.pop("PIXABAY_API_KEY", None)
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "stock-search.py"), "--slot", "k", "--q", "office", "--out-dir", d,
+                            "--provider", "pexels"], capture_output=True, text=True, env=env, cwd=d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("PXSEKRET456", read(os.path.join(d, "argv")))
+        self.assertIn('header = "Authorization: PXSEKRET456"', read(os.path.join(d, "stdin")))
+
+    def test_line_break_in_key_never_reaches_curl_config(self):
+        # a multiline key would inject curl config lines (here a proxy): refuse it before curl starts, without echoing it
+        import subprocess, sys
+        from .helpers import SCRIPTS
+        for eol in ("\n", "\r"):
+            d = scratch(self)
+            fake = write(os.path.join(d, "bin", "curl"), '#!/bin/sh\ncat > "%s/stdin"\necho \'{"videos": []}\'\n' % d)
+            os.chmod(fake, 0o755)
+            env = dict(os.environ, PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"],
+                       PEXELS_API_KEY="PXSEKRET456" + eol + "proxy = http://127.0.0.1:9")
+            env.pop("PIXABAY_API_KEY", None)
+            r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "stock-search.py"), "--slot", "k", "--q", "office", "--out-dir", d,
+                                "--provider", "pexels"], capture_output=True, text=True, env=env, cwd=d)
+            self.assertNotEqual(r.returncode, 0, repr(eol))
+            self.assertIn("line break", r.stderr)
+            self.assertNotIn("PXSEKRET456", r.stdout + r.stderr)
+            self.assertFalse(os.path.exists(os.path.join(d, "stdin")), "curl was started with the multiline key")
+
+    def test_download_url_follows_double_dash(self):
+        import subprocess, sys
+        from .helpers import SCRIPTS
+        d = scratch(self)
+        fake = write(os.path.join(d, "bin", "curl"), '#!/bin/sh\necho "$@" > "%s/argv"\n' % d)
+        os.chmod(fake, 0o755)
+        write(os.path.join(d, "shortlist-s.json"), [{"provider": "pexels", "id": 2, "url": "https://x/2.mp4", "page": None,
+              "author": "b", "licence": "Pexels License", "duration": 5, "width": 1920, "height": 1080}])
+        env = dict(os.environ, PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"])
+        r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "stock-search.py"), "--slot", "s", "--out-dir", d,
+                            "--pick", "pexels:2"], capture_output=True, text=True, env=env, cwd=d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(read(os.path.join(d, "argv")).strip().endswith("-- https://x/2.mp4"), read(os.path.join(d, "argv")))
+
+
+class TellaPullSource(unittest.TestCase):
+    def test_refuses_file_urls_in_a_playlist(self):
+        import http.server, threading, functools
+        d = scratch(self)
+        secret = write(os.path.join(d, "secret.txt"), "TOPSECRET")
+        write(os.path.join(d, "www", "master.m3u8"), "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmedia.m3u8\n")
+        write(os.path.join(d, "www", "media.m3u8"), "#EXTM3U\n#EXTINF:1,\nfile://%s#\n#EXT-X-ENDLIST\n" % secret)
+        class Quiet(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a): pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=os.path.join(d, "www")))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+        out = os.path.join(d, "out.mp4")
+        r = run("tella-pull-source.py", "--url", "http://127.0.0.1:%d/master.m3u8?sig=abc" % srv.server_address[1], "--out", out)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("refusing non-http(s) URL", r.stderr)
+        self.assertFalse(os.path.exists(out))
+
+    def test_refuses_a_local_master_url(self):
+        d = scratch(self)
+        r = run("tella-pull-source.py", "--url", "file://" + write(os.path.join(d, "m.m3u8"), "#EXTM3U\n"), "--out", os.path.join(d, "o.mp4"))
+        self.assertNotEqual(r.returncode, 0); self.assertIn("refusing", r.stderr)
+
+    def test_refuses_a_redirect_to_ftp(self):
+        # urllib's default redirect handler follows http -> ftp:// redirects, which would get past get()'s scheme check
+        import http.server, threading
+        d = scratch(self)
+        class Redirect(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302); self.send_header("Location", "ftp://127.0.0.1:9/secret.m3u8"); self.end_headers()
+            def log_message(self, *a): pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Redirect)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+        out = os.path.join(d, "out.mp4")
+        r = run("tella-pull-source.py", "--url", "http://127.0.0.1:%d/master.m3u8?sig=abc" % srv.server_address[1], "--out", out)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("refusing redirect to non-http(s) URL", r.stderr)
+        self.assertFalse(os.path.exists(out))
+
 
 class TranscribeWindows(unittest.TestCase):
     def test_no_silence_cuts_on_the_quietest_frame(self):
