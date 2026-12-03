@@ -93,9 +93,10 @@ class ComposeStage(unittest.TestCase):
         self.assertIn("attr: { class: 'mk on' }", page)
         self.assertIn("s.slice(0, Math.floor(p.n))", page)                 # typing from one proxy tween
         self.assertIn("p.n.toLocaleString", page)                          # counting from one proxy tween
-        # every revealed element is hidden again at the scene's in, so a seek back shows the unbuilt state
+        # every revealed element is hidden again just before the scene's in (1 ms early, so an element entering ON the
+        # scene's first frame is not hidden by a later-added set at the same time), so a seek back shows the unbuilt state
         for sel in ("#sg-win", "#sg-rw", "#sg-gd", "#sg-ty", "#sg-wr", "#sg-cht"):
-            self.assertIn("tl.set('%s', { opacity: 0 }, 2.000);" % sel, page)
+            self.assertIn("tl.set('%s', { opacity: 0 }, 1.999);" % sel, page)
         # a fromTo that reveals a hidden thing carries opacity in its destination (HyperFrames StaticGuard)
         for m in re.finditer(r"tl\.fromTo\('[^']+', \{ ([^}]*)\}, \{ ([^}]*)\}", page):
             if "opacity: 0" in m.group(1):

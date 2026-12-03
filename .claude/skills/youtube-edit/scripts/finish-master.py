@@ -5,14 +5,14 @@ The finish that was typed by hand on "Daily Leads", as one command:
   1. chapters: from the storyboard's chapter tags (each starts at floor(tag in - 0.5), the first at 0:00), titles from
      --chapters ("m:ss Title" lines, in order) or the tag labels; or --chapters as-is without a storyboard.
      Checked: first at 0:00, at least 3, each at least 10 s (YouTube's rules). Written as NAME-chapters.txt + ffmetadata.
-  2. NAME-nomusic-4k.mp4: the audio alone, two-pass loudnorm (-14 LUFS, true peak -1.5) on a 24-bit WAV, the video
+  2. NAME-nomusic-4k.mp4: the audio alone, peak-limited, then one measured gain to -14 LUFS (true peak <= -1) on a 24-bit WAV, the video
      stream-copied, the chapters embedded. (A one-pass limiter before AAC measured +0.1 dBFS true peak afterwards.)
   3. NAME-4k.mp4 (with --music): the bed looped, faded in 1 s and out over the last --fade-out s. With --hook-music (the
      house setup: a random track from videos/_shared/music/hook/ under the hook, a random one from music/lofi/ under the
      rest; a folder given to --music or --hook-music means "pick one at random", --seed repeats a pick) the hook track
      plays alone under the hook, quieter than the main bed and rising --hook-rise dB to its end, then crossfades
-     (--xfade s) into the main track; without it one bed plays, louder under the hook (a 2 s ramp at --hook-end). The bed is ducked under the voice (sidechaincompress), mixed to WAV, two-pass
-     loudnorm again, video copied, chapters kept. The bed is set by what it MEASURES under the voice, not by a fixed gain:
+     (--xfade s) into the main track; without it one bed plays, louder under the hook (a 2 s ramp at --hook-end). The bed is ducked under the voice (sidechaincompress), mixed to WAV, the same
+     measured gain again, video copied, chapters kept. The bed is set by what it MEASURES under the voice, not by a fixed gain:
      the ducking took a bed at -18.5 / -21.5 dB to ~30 dB under the voice, where the creator could not hear it. A first mix
      at --hook-db / --body-db is measured (energy of the ducked bed vs the voice over the frames where the voice speaks),
      the gains are corrected by the miss (the ducking follows the voice, so the bed's gain passes through linearly), the
@@ -113,24 +113,55 @@ if chapters:
     print("chapters: %d -> %s" % (len(chapters), txt))
 
 
-# ---- 2/3. two-pass loudnorm on a WAV, then the video copied
-def loudnorm_filter(wav):
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", wav, "-af", "loudnorm=I=%g:TP=%g:LRA=11:print_format=json" % (a.lufs, a.tp),
-                        "-f", "null", "-"], capture_output=True, text=True)
-    d = json.loads(r.stderr[r.stderr.rindex("{"):r.stderr.rindex("}") + 1])
-    return ("loudnorm=I=%g:TP=%g:LRA=11:measured_I=%s:measured_TP=%s:measured_LRA=%s:measured_thresh=%s:offset=%s:linear=true"
-            % (a.lufs, a.tp, d["input_i"], d["input_tp"], d["input_lra"], d["input_thresh"], d["target_offset"]))
+# ---- 2/3. a measured gain on a WAV to the loudness target, then the video copied
+def loudnorm_filter(wav, ceil_db=None):
+    """one linear gain: the target minus the WAV's measured integrated loudness (linear two-pass loudnorm landed 0.3 to
+    0.8 dB under -14). The incoming track is already peak-limited (see voice.wav), so the gain keeps the true peak under
+    the target; a 4x-oversampled limiter at TP - 0.5 dB stays as a guard and almost never touches anything."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", wav, "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
+    i_db = float(re.search(r"I:\s+(-?[\d.]+) LUFS", r[r.rindex("Summary:"):]).group(1))
+    return ("volume=%.3fdB,aresample=192000,alimiter=limit=%.5f:level=false:attack=1:release=60:latency=1,aresample=48000"
+            % (a.lufs - i_db, 10 ** ((a.tp - 0.5 if ceil_db is None else ceil_db) / 20)))
+
+
+def true_peak(path):
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"],
+                       capture_output=True, text=True).stderr
+    return float(re.search(r"Peak:\s+(-?[\d.]+) dBFS", r[r.rindex("Summary:"):]).group(1))
 
 
 def mux(video_src, wav, out):
-    cmd = ["ffmpeg", "-y", "-v", "error", "-i", video_src, "-i", wav, "-i", meta, "-map", "0:v", "-map", "1:a",
-           "-map_metadata", "2", "-map_chapters", "2" if chapters else "-1", "-c:v", "copy", "-af", loudnorm_filter(wav),
-           "-ar", "48000", "-c:a", "aac", "-b:a", "256k", "-movflags", "+write_colr+faststart", out]
-    sh(cmd)
+    """the AAC encode overshoots the limiter on a sharp transient over music (+1.2 dB at a UI sound once): measure the
+    true peak of what was written and, while it is over -1.0, encode again with the ceiling lowered by the overshoot"""
+    ceil_db = a.tp - 0.5
+    for _ in range(3):
+        cmd = ["ffmpeg", "-y", "-v", "error", "-i", video_src, "-i", wav, "-i", meta, "-map", "0:v", "-map", "1:a",
+               "-map_metadata", "2", "-map_chapters", "2" if chapters else "-1", "-c:v", "copy", "-af", loudnorm_filter(wav, ceil_db),
+               "-ar", "48000", "-c:a", "aac", "-b:a", "256k", "-movflags", "+write_colr+faststart", out]
+        sh(cmd)
+        tp = true_peak(out)
+        if tp <= -1.0: return
+        ceil_db -= tp - a.tp + 0.2
 
 
 voice = os.path.join(tmp, "voice.wav")
-sh(["ffmpeg", "-y", "-v", "error", "-i", a.inp, "-vn", "-c:a", "pcm_s24le", "-ar", "48000", voice])
+# UI clicks (tick, key, thock, pop) are quiet to the ear but hot sample-wise: after the loudnorm gain they read over
+# -1 dBTP (+1.1 once). Bring the incoming voice + sounds track to the target loudness and limit it there, 4x oversampled,
+# 1.5 dB under the true-peak target (room for the bed on top, so the guard limiter after the mix never engages: when it
+# did, the master stopped being voice + bed and the bed measurement missed by 4 dB), BEFORE anything else.
+# A Tella voice track has a ~19 dB crest (I -25, peak -5.8): at -14 LUFS its plosives reach +5 dBTP, so the limit takes
+# real gain off and the loudness is corrected after it (gain, limit, measure, correct; it settles in 2 to 3 rounds).
+def integrated(path):
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-vn", "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
+    return float(re.search(r"I:\s+(-?[\d.]+) LUFS", r[r.rindex("Summary:"):]).group(1))
+pre_gain = a.lufs - integrated(a.inp)
+for _ in range(4):
+    sh(["ffmpeg", "-y", "-v", "error", "-i", a.inp, "-vn", "-af",
+        "volume=%.3fdB,aresample=192000,alimiter=limit=%.5f:level=false:attack=1:release=60:latency=1,aresample=48000"
+        % (pre_gain, 10 ** ((a.tp - 1.5) / 20)), "-c:a", "pcm_s24le", "-ar", "48000", voice])
+    miss = a.lufs - integrated(voice)
+    if abs(miss) <= 0.1: break
+    pre_gain += miss
 nomusic = os.path.join(a.out_dir, a.name + "-nomusic-4k.mp4")
 mux(a.inp, voice, nomusic)
 outs = [nomusic]

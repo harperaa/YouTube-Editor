@@ -210,6 +210,8 @@ CSS = """
   .lower { position:absolute; left:50%; bottom:84px; transform:translateX(-50%); font-weight:700; line-height:1.12; color:var(--white);
     white-space:nowrap; letter-spacing:-.015em; font-size:0; text-shadow: 0 3px 8px rgba(0,0,0,.85), 0 8px 36px rgba(0,0,0,.7); }
   .lower .w { display:inline-block; font-size:100px; opacity:0; }
+  .lscrim { position:absolute; left:0; right:0; bottom:0; height:360px; opacity:0; pointer-events:none;
+    background: linear-gradient(to top, rgba(0,0,0,.78) 0%, rgba(0,0,0,.55) 45%, rgba(0,0,0,0) 100%); }
   .lower .sp { display:inline-block; font-size:100px; width:.26em; }
   .lower .w.em { color:var(--cyan); }
   .lower.amber .w.em { color:var(--amber); }
@@ -885,6 +887,13 @@ for b in S.get("beats", []):
         cls = "lower" + (" amber" if b.get("color") == "amber" else "") + (" shine" if b.get("shimmer") else "")
         em = ",".join(str(i) for i in b.get("em", []))
         inner = '<div class="%s" id="%s" data-text="%s" data-em="%s"></div>' % (cls, bid, b["text"].replace('"', "&quot;"), em)
+        # over a full-frame clip (a white web page, a bright screen) the shadow alone does not carry white words: a soft
+        # dark band rises behind the line with it and leaves with it
+        on_clip = any(c.get("type") == "clip" and t_in < float(c["out"]) and t_out > float(c["in"]) for c in S.get("beats", []))
+        if on_clip:
+            inner = '<div class="lscrim" id="%s-scrim"></div>' % bid + inner
+            js("tl.fromTo('#%s-scrim', { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power2.out' }, %.3f);" % (bid, t_in))
+            js("tl.to('#%s-scrim', { opacity: 0, duration: 0.35, ease: 'power2.in' }, %.3f);" % (bid, t_out - 0.40))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         js("lowerIn('%s', %.3f);" % (bid, t_in + 0.05))
         if b.get("shimmer"):    # 16. one cyan light band travels the line, twice, once the words have landed
@@ -2250,6 +2259,19 @@ HELPERS = """
 # approved look is the light glass. Defaults to glass_bg, so a storyboard without the key renders exactly as before.
 HELPERS = HELPERS.replace("GLASS_BG_CUT", S.get("glass_bg_cut", S.get("glass_bg", "rgba(255,255,255,0.18)")))
 HELPERS = HELPERS.replace("GLASS_BG", S.get("glass_bg", "rgba(255,255,255,0.18)"))
+
+# Lift: a chapter tag, and a line / chip / pills that overlaps a full-frame clip, paint ABOVE the cutaway video (z 20), never
+# under it (hyperframes check: text_occluded). Hosts emitted earlier in the page would otherwise sit behind the clip.
+_clip_wins = [(float(b["in"]), float(b["out"])) for b in S.get("beats", []) if b.get("type") == "clip"]
+_lift = {("tag" if i == 0 else "tag%d" % i) for i in range(len(S.get("tags") or ([S["tag"]] if S.get("tag") else [])))}
+for b in S.get("beats", []):
+    if b.get("type") in ("line", "chip", "pills") and any(float(b["in"]) < o and float(b["out"]) > i for i, o in _clip_wins):
+        _lift.add(b["id"])
+for _k, _p in enumerate(html_parts):
+    for _id in _lift:
+        if 'id="host-%s"' % _id in _p:
+            html_parts[_k] = _p.replace('class="card-host clip"', 'class="card-host clip clip-over"', 1)
+            break
 
 page = """<!doctype html>
 <html lang="en">
