@@ -47,7 +47,7 @@ import json
 
 CY = "10,240,240"
 CLAUDE = "#D97757"
-SFX_VOL = {"whoosh": .20, "pop": .34, "tick": .26, "click": .30, "toggle": .30, "select": .20, "key": .24, "scan": .12,
+SFX_VOL = {"whoosh": .45, "pop": .34, "tick": .26, "click": .30, "toggle": .30, "select": .20, "key": .24, "scan": .12,
            "success": .20, "thock": .30, "swoosh-out": .14, "count": .14}
 DEFAULT_SFX = {"window": "pop", "rows": "tick", "cards": "pop", "toggle": "toggle", "checks": "tick", "grid": "pop",
                "count": "thock", "big": "thock", "keys": "key", "timeline": "pop", "vs": "pop", "type": "typing",
@@ -164,6 +164,9 @@ def stage_css():
 
 def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
     """-> (inner_html, js_lines, cues). cues: [(sound name, time, volume)], one per on-screen event."""
+    # resets that hide an element at the scene's start run 1 ms BEFORE it: at the same time as an element's own
+    # entrance (an element that enters on the scene's first word) GSAP plays the later-added set last and the element stays hidden
+    t_pre = max(0.0, t_in - 0.001)
     H, JS, cues = [], [], []
     J = JS.append
     sfx_on = b.get("sfx", True)
@@ -190,7 +193,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
         frm = "opacity: 0, y: %d" % y + (", scale: %.2f" % scale if scale else "")
         to = "opacity: 1, y: 0" + (", scale: 1" if scale else "")
         J("tl.fromTo('%s', { %s }, { %s, duration: %.2f, ease: 'power3.out', immediateRender: false }, %.3f);" % (sel, frm, to, dur, at))
-        J("tl.set('%s', { opacity: 0 }, %.3f);" % (sel, t_in))
+        J("tl.set('%s', { opacity: 0 }, %.3f);" % (sel, t_pre))
 
     def generic(e, eid):
         if e.get("dim") is not None:
@@ -244,7 +247,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
             if e.get("badge"):
                 ba = float(e["badge"]["at"])
                 J("tl.fromTo('#%s-bd', { opacity: 0, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(2)', immediateRender: false }, %.3f);" % (eid, ba))
-                J("tl.set('#%s-bd', { opacity: 0 }, %.3f);" % (eid, t_in))
+                J("tl.set('#%s-bd', { opacity: 0 }, %.3f);" % (eid, t_pre))
                 cue("select", ba, None)
 
         elif k == "rows":
@@ -269,7 +272,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                     eid, j, ry, rh, anc(it, float(it["at"])) if it else "", lead, skel, full, eid, j))
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%spx;height:%spx">%s</div>' % (eid, x, y, w, n * (rh + gap), "".join(rows)))
             J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, show))
-            J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             for j in range(n):
                 J("tl.fromTo('#%s-r%d', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out', immediateRender: false }, %.3f);" % (eid, j, show + 0.06 * j))
             cue("pop", show, e)
@@ -299,7 +302,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                               eid, j, j * (cw + gap), cw, h, anc(it, float(it["at"])), ico(it.get("icon", "doc")), eid, j, eid, j,
                               esc(it.get("title", "")), esc(it.get("sub", "")), eid, j))
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%spx;height:%spx">%s</div>' % (eid, x, y, w, h, "".join(cs)))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, show)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, show)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             for j in range(n):
                 J("tl.fromTo('#%s-c%d', { opacity: 0, y: 30 }, { opacity: 0.55, y: 0, duration: 0.4, ease: 'power3.out', immediateRender: false }, %.3f);" % (eid, j, show + 0.07 * j))
             cue("pop", show, e)
@@ -361,7 +364,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
             gw, gh = cols * (cw + gap) - gap, rws * (ch + gap) - gap
             scan = '<div class="scan" id="%s-sc" style="left:0"></div>' % eid if e.get("scan") else ""
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%dpx;height:%dpx"%s>%s%s</div>' % (eid, x, y, gw, gh, anc(e, at), "".join(tiles), scan))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             J("tl.fromTo('#%s .tile-doc', { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.3, stagger: { each: %.3f, grid: [%d, %d], from: 'start' }, ease: 'power2.out', immediateRender: false }, %.3f);" % (
                 eid, min(0.035, 0.8 / (cols * rws)), rws, cols, at))
             cue(snd, at, e)
@@ -418,7 +421,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                 parts.append('<span class="key" id="%s-k%d" style="opacity:0">%s</span>' % (eid, j, esc(kk)))
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%spx;display:flex;align-items:center;justify-content:center"%s>%s</div>' % (
                 eid, x, y, e.get("w", 900), anc(e, at), "".join(parts)))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             for j in range(len(ks)):
                 tk = at + j * gap
                 if j:
@@ -439,10 +442,10 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                 if nd.get("label"):
                     parts.append('<div class="tl-lab" id="%s-l%d" style="left:%.0fpx;top:22px;opacity:0">%s</div>' % (eid, j, nx, esc(nd["label"])))
                 if nd.get("pill"):
-                    parts.append('<div id="%s-q%d" style="position:absolute;left:%.0fpx;top:%dpx;opacity:0;transform:translateX(-12px)"><span class="pill" style="font-size:24px;padding:9px 20px">%s</span></div>' % (
+                    parts.append('<div id="%s-q%d" style="position:absolute;left:%.0fpx;top:%dpx;opacity:0;transform:translateX(-12px)"><span class="pill" style="font-size:30px;padding:10px 22px">%s</span></div>' % (
                         eid, j, nx - 12, -70 - 58 * nd.get("stack", 0), esc(nd["pill"])))
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%dpx;height:4px"%s>%s</div>' % (eid, x, y, w, anc(e, at), "".join(parts)))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             J("tl.fromTo('#%s-ln', { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: 'power2.inOut', immediateRender: false }, %.3f);" % (eid, at))
             last = 0.0
             for j, nd in enumerate(e.get("nodes", [])):
@@ -466,7 +469,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                     sid, 0 if sid.endswith("-a") else cw + 40, cw, h, ico(s.get("icon", "doc")), esc(s["title"]), esc(s.get("sub", "")), sid)
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%dpx;height:%dpx"%s>%s%s<div class="vsdot" data-layout-ignore style="left:%.0fpx;top:%.0fpx">vs</div></div>' % (
                 eid, x, y, w, h, anc(e, at), side(e["left"], eid + "-a"), side(e["right"], eid + "-b"), w / 2 - 32, h / 2 - 32))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             ra = float(e.get("right_at", at + 0.5))
             J("tl.fromTo('#%s-a', { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power3.out', immediateRender: false }, %.3f);" % (eid, at))
             J("tl.fromTo('#%s-b', { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power3.out', immediateRender: false }, %.3f);" % (eid, ra))
@@ -481,7 +484,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
             H.append('<div class="el term" id="%s" style="left:%spx;top:%spx;font-size:%dpx"%s><span style="position:relative">%s'
                      '<span style="color:rgba(255,255,255,.55)">%s </span><span id="%s-tx"></span><span class="caret" id="%s-cr"></span></span></div>' % (
                          eid, x, y, size, anc(e, at), hl, esc(prompt), eid, eid))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at - 0.15)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, max(at - 0.15, t_in))); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))  # never before t_pre, or the hide wins
             dur = len(s) / cps
             J("(function(){ var el = document.getElementById('%s-tx'); var s = %s; var p = { n: 0 }; tl.fromTo(p, { n: 0 }, { n: s.length, duration: %.3f, ease: 'none', immediateRender: false, "
               "onUpdate: function(){ el.textContent = s.slice(0, Math.floor(p.n)); } }, %.3f); el.textContent = ''; })();" % (eid, jsv(s), dur, at))
@@ -499,7 +502,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
             spans = " ".join('<span class="wd%s" id="%s-w%d">%s</span>' % (" em" if q in em else "", eid, q, esc(w2)) for q, w2 in enumerate(ws))
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%spx;font-size:%dpx;font-weight:%d;text-align:%s;line-height:1.2;color:%s"%s>%s</div>' % (
                 eid, x, y, e.get("w", 1600), size, e.get("weight", 700), e.get("align", "center"), e.get("color", "#fff"), anc(e, at), spans))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             wt = e.get("word_at") or [at + q * every for q in range(len(ws))]
             for q in range(len(ws)):
                 J("tl.fromTo('#%s-w%d', { opacity: 0, y: %d, filter: 'blur(6px)' }, { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.35, ease: 'power3.out', immediateRender: false }, %.3f);" % (
@@ -534,7 +537,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                             spans.append('<span class="mk" id="%s" data-mk="1">%s%s</span>' % (sid, w2, " " if q < len(words) - 1 else ""))
                             mjs.append("tl.fromTo('#%s', { backgroundSize: '0%% 100%%' }, { backgroundSize: '100%% 100%%', duration: %.3f, ease: 'none', immediateRender: false }, %.3f);" % (sid, max(0.06, ws1 - ws0), ws0))
                             mjs.append("tl.set('#%s', { attr: { class: 'mk on' } }, %.3f);" % (sid, ws0))
-                            mjs.append("tl.set('#%s', { attr: { class: 'mk' } }, %.3f);" % (sid, t_in))
+                            mjs.append("tl.set('#%s', { attr: { class: 'mk' } }, %.3f);" % (sid, t_pre))
                         seg = seg.replace(ph, "".join(spans), 1)
                         mi += 1
                 out_paras.append(seg)
@@ -587,14 +590,14 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                     parts.append('<div class="bar-l" style="left:%.0fpx;bottom:-34px;font-size:28px;color:rgba(255,255,255,.45)">%s</div>' % (cx, esc(d[2])))
             ttl = '<div style="position:absolute;left:0;right:0;top:-80px;text-align:center;font-size:44px;font-weight:700">%s</div>' % esc(e["title"]) if e.get("title") else ""
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%dpx;height:%dpx"%s>%s%s</div>' % (eid, x, y, w, h + 60, anc(e, at), ttl, "".join(parts)))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             for j in range(n):
                 J("tl.fromTo('#%s-b%d', { scaleY: 0 }, { scaleY: 1, duration: 0.5, ease: 'power3.out', immediateRender: false }, %.3f);" % (eid, j, at + j * every))
                 J("tl.fromTo('#%s-v%d', { opacity: 0 }, { opacity: 1, duration: 0.25, immediateRender: false }, %.3f);" % (eid, j, at + j * every + 0.35))
             cue(snd, at, e)
             for j, th in hls.items():
                 J("tl.set('#%s-b%d', { attr: { class: 'bar-col hl' } }, %.3f);" % (eid, j, th))
-                J("tl.set('#%s-b%d', { attr: { class: 'bar-col' } }, %.3f);" % (eid, j, t_in))
+                J("tl.set('#%s-b%d', { attr: { class: 'bar-col' } }, %.3f);" % (eid, j, t_pre))
                 cue("select", th, e)
 
         elif k == "logo":
@@ -610,7 +613,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
             c = {"cyan": "rgb(%s)" % CY, "amber": "#FFB904", "magenta": "#CD00EE", "white": "#fff"}.get(e.get("color", "cyan"))
             bg = "rgba(255,255,255,.06)" if e.get("name") != "claude" else "rgba(217,119,87,.10)"
             lab = '<div style="position:absolute;left:50%%;top:%dpx;transform:translateX(-50%%);font-size:%dpx;font-weight:500;white-space:nowrap">%s</div>' % (
-                sz + 16, e.get("lsize", 26), esc(e["label"])) if e.get("label") else ""
+                sz + 16, e.get("lsize", 34), esc(e["label"])) if e.get("label") else ""
             H.append(box(eid, dict(e, w=sz, h=sz), '<div class="ico-tile glass" style="width:%dpx;height:%dpx;background:%s;border-radius:50%%">%s</div>%s' % (
                 sz, sz, bg, ico(e["name"], int(sz * 0.52), c), lab)))
             rise("#" + eid, at, y=0, dur=0.4, scale=0.7)
@@ -623,7 +626,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
             if e.get("run") is not None:
                 run = '<path class="wire-run" id="%s-r" d="%s" pathLength="1" style="stroke-dasharray:0.12 1;stroke-dashoffset:0.12;opacity:0"/>' % (eid, d)
             H.append('<svg class="el" id="%s" style="left:0;top:0;width:1920px;height:1080px;overflow:visible" viewBox="0 0 1920 1080"><path class="wire" id="%s-p" d="%s" pathLength="1" style="stroke-dasharray:1;stroke-dashoffset:1"/>%s</svg>' % (eid, eid, d, run))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, at)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             J("tl.fromTo('#%s-p', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: %.2f, ease: 'power2.inOut', immediateRender: false }, %.3f);" % (eid, e.get("dur", 0.5), at))
             if e.get("run") is not None:
                 tr = float(e["run"])
@@ -639,7 +642,7 @@ def stage_beat(b, bid, t_in, t_out, icons, attr_anchor):
                     m.get("who", "user"), eid, j, ys, (SPARK.replace('class="spark"', 'class="spark" style="width:20px;height:20px;vertical-align:-4px;margin-right:8px"') if m.get("who") == "ai" else ""), esc(m["text"])))
                 ys += m.get("h", 74)
             H.append('<div class="el" id="%s" style="left:%spx;top:%spx;width:%dpx;height:%dpx">%s</div>' % (eid, x, y, w, ys, "".join(parts)))
-            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, float(e["msgs"][0]["at"]) - 0.05)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_in))
+            J("tl.set('#%s', { opacity: 1 }, %.3f);" % (eid, float(e["msgs"][0]["at"]) - 0.05)); J("tl.set('#%s', { opacity: 0 }, %.3f);" % (eid, t_pre))
             for j, m in enumerate(e["msgs"]):
                 ta = float(m["at"])
                 J("tl.fromTo('#%s-m%d', { opacity: 0, y: 14, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.3, ease: 'back.out(1.6)', immediateRender: false }, %.3f);" % (eid, j, ta))

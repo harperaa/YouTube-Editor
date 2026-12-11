@@ -31,7 +31,8 @@ storyboard.json:
     {"type": "pointer", "id": "pt", "in": 27.5, "out": 29.98}
   ],
   "camera": [["creep", 0.3, 5.4, 1.10], ["set", 9.70, 1.0], ["punch", 18.30, 1.18], ["release", 21.0, 0.5]],
-  "raw_html": "", "raw_js": ""
+  "raw_html": "", "raw_js": "",
+  "gsap_plugins": ["SplitText", "DrawSVGPlugin"]      # optional: staged from assets/vendor and registered, for raw_js
 }
 B-roll beats (full-frame takeovers on the brand wash, hard cut in/out, optional "transition": "zoomthrough" | "punch"):
     {"type":"site",  "id":"st", "src":"img/site.png", "domain":"example.com/pricing", "scroll":500, "in":..,"out":..}
@@ -147,7 +148,7 @@ for f in fonts:
 # GSAP: a local copy when one exists (renders work offline): the skill's assets/vendor/gsap.min.js, else the copy bundled
 # with the HyperFrames talking-head-recut skill (installed in the project or the home folder). Otherwise the page loads
 # the CDN build the HyperFrames docs use.
-GSAP_CDN = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"
+GSAP_CDN = "https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"
 for cand in [os.path.join(SKILL, "assets", "vendor", "gsap.min.js")] + [
         os.path.join(base, hidden, "skills", "talking-head-recut", "assets", "vendor", "gsap.min.js")
         for base in (ROOT, os.getcwd(), os.path.expanduser("~")) for hidden in (".agents", ".claude")]:
@@ -158,6 +159,23 @@ GSAP_SRC = "vendor/gsap.min.js" if os.path.exists(os.path.join(OUT, "vendor", "g
 if GSAP_SRC == GSAP_CDN:
     print("note: no local gsap.min.js, the page loads GSAP from %s (drop a copy in %s to render offline)"
           % (GSAP_CDN, os.path.join(SKILL, "assets", "vendor")))
+# GSAP plugins a hand-built scene asks for ("gsap_plugins": ["SplitText", "DrawSVGPlugin", ...]): staged from
+# assets/vendor/<name>.min.js (GSAP 3.15.1, all free) and registered before the timeline is built.
+GSAP_PLUGINS = ("SplitText", "DrawSVGPlugin", "MorphSVGPlugin", "MotionPathPlugin", "Flip", "ScrambleTextPlugin", "CustomEase")
+_plug_tags = []
+for _pn in S.get("gsap_plugins") or []:
+    if _pn not in GSAP_PLUGINS:
+        sys.exit("gsap_plugins: %r is not one of %s" % (_pn, ", ".join(GSAP_PLUGINS)))
+    _pf = os.path.join(SKILL, "assets", "vendor", _pn + ".min.js")
+    if os.path.exists(_pf):
+        stage(_pf, os.path.join(OUT, "vendor", _pn + ".min.js"))
+        _plug_tags.append('    <script src="vendor/%s.min.js"></script>' % _pn)
+    else:
+        _plug_tags.append('    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/%s.min.js"></script>' % _pn)
+        print("note: no local %s.min.js, the page loads it from the CDN" % _pn)
+GSAP_TAGS = '<script src="%s"></script>' % GSAP_SRC
+if _plug_tags:
+    GSAP_TAGS += "\n" + "\n".join(_plug_tags) + "\n    <script>window.gsap.registerPlugin(%s);</script>" % ", ".join(S["gsap_plugins"])
 if args.shared:
     # img/ is staged with its subfolders (img/thumbs/, img/logos/...), so a beat's "img/logos/x.svg" resolves;
     # sfx/ takes files only (keep original downloads in a sibling folder, not inside sfx/)
@@ -196,6 +214,8 @@ CSS = """
   .lower { position:absolute; left:50%; bottom:84px; transform:translateX(-50%); font-weight:700; line-height:1.12; color:var(--white);
     white-space:nowrap; letter-spacing:-.015em; font-size:0; text-shadow: 0 3px 8px rgba(0,0,0,.85), 0 8px 36px rgba(0,0,0,.7); }
   .lower .w { display:inline-block; font-size:100px; opacity:0; }
+  .lscrim { position:absolute; left:0; right:0; bottom:0; height:360px; opacity:0; pointer-events:none;
+    background: linear-gradient(to top, rgba(0,0,0,.78) 0%, rgba(0,0,0,.55) 45%, rgba(0,0,0,0) 100%); }
   .lower .sp { display:inline-block; font-size:100px; width:.26em; }
   .lower .w.em { color:var(--cyan); }
   .lower.amber .w.em { color:var(--amber); }
@@ -871,6 +891,13 @@ for b in S.get("beats", []):
         cls = "lower" + (" amber" if b.get("color") == "amber" else "") + (" shine" if b.get("shimmer") else "")
         em = ",".join(str(i) for i in b.get("em", []))
         inner = '<div class="%s" id="%s" data-text="%s" data-em="%s"></div>' % (cls, bid, aesc(b["text"]), em)
+        # over a full-frame clip (a white web page, a bright screen) the shadow alone does not carry white words: a soft
+        # dark band rises behind the line with it and leaves with it
+        on_clip = any(c.get("type") == "clip" and t_in < float(c["out"]) and t_out > float(c["in"]) for c in S.get("beats", []))
+        if on_clip:
+            inner = '<div class="lscrim" id="%s-scrim"></div>' % bid + inner
+            js("tl.fromTo('#%s-scrim', { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power2.out' }, %.3f);" % (bid, t_in))
+            js("tl.to('#%s-scrim', { opacity: 0, duration: 0.35, ease: 'power2.in' }, %.3f);" % (bid, t_out - 0.40))
         html_parts.append(host(bid, t_in, t_out, track, inner, anchor))
         js("lowerIn('%s', %.3f);" % (bid, t_in + 0.05))
         if b.get("shimmer"):    # 16. one cyan light band travels the line, twice, once the words have landed
@@ -2237,6 +2264,19 @@ HELPERS = """
 HELPERS = HELPERS.replace("GLASS_BG_CUT", S.get("glass_bg_cut", S.get("glass_bg", "rgba(255,255,255,0.18)")))
 HELPERS = HELPERS.replace("GLASS_BG", S.get("glass_bg", "rgba(255,255,255,0.18)"))
 
+# Lift: a chapter tag, and a line / chip / pills that overlaps a full-frame clip, paint ABOVE the cutaway video (z 20), never
+# under it (hyperframes check: text_occluded). Hosts emitted earlier in the page would otherwise sit behind the clip.
+_clip_wins = [(float(b["in"]), float(b["out"])) for b in S.get("beats", []) if b.get("type") == "clip"]
+_lift = {("tag" if i == 0 else "tag%d" % i) for i in range(len(S.get("tags") or ([S["tag"]] if S.get("tag") else [])))}
+for b in S.get("beats", []):
+    if b.get("type") in ("line", "chip", "pills") and any(float(b["in"]) < o and float(b["out"]) > i for i, o in _clip_wins):
+        _lift.add(b["id"])
+for _k, _p in enumerate(html_parts):
+    for _id in _lift:
+        if 'id="host-%s"' % _id in _p:
+            html_parts[_k] = _p.replace('class="card-host clip"', 'class="card-host clip clip-over"', 1)
+            break
+
 page = """<!doctype html>
 <html lang="en">
 <head>
@@ -2253,7 +2293,7 @@ page = """<!doctype html>
     </div>
 
 %s%s%s
-    <script src="%s"></script>
+    %s
     <script>
       (function () {
         document.querySelectorAll('.lower').forEach(function (el) {
@@ -2282,7 +2322,7 @@ page = """<!doctype html>
 </body>
 </html>
 """ % (CSS, aesc(S["id"]), D, aesc(S.get("video", "input-video.mp4")), D, "".join(html_parts), S.get("raw_html", ""), "".join(audio_parts),
-       GSAP_SRC, HELPERS, "\n        ".join(cam), "\n        ".join(js_parts), S.get("raw_js", ""), D, jsv(S["id"]))
+       GSAP_TAGS, HELPERS, "\n        ".join(cam), "\n        ".join(js_parts), S.get("raw_js", ""), D, jsv(S["id"]))
 open(os.path.join(OUT, "index.html"), "w").write(page)
 open(os.path.join(OUT, "hyperframes.json"), "w").write(json.dumps({
     "$schema": "https://hyperframes.heygen.com/schema/hyperframes.json",

@@ -32,11 +32,12 @@ Two rules I learned the hard way: highlighted words are never dark blue (it disa
 | Default for words | One line at the bottom, key words in the highlight colour | |
 | Lists | Never a list panel. Each item becomes its own thing: pills next to my head, a diagram, one animation per number | |
 | My face | Not the default background. 40% or more of a talking section is full-screen animation | |
-| A concept I explain | A drawn illustration of the idea working (schematic line art on a dark panel, one hero icon, built on my words), not a word card; about one a minute | |
+| A concept I explain | A stage scene: the full frame goes to a dark stage (teal glow at the bottom) and glass UI builds piece by piece on my words, every piece with its own small click or pop; one every 20 to 40 s. Line art on a dark panel only for a mechanism with no software in it | |
+| Lists in a stage scene | Grey placeholder bars first; each one fills as I say it, the newest glowing teal | |
 | How many animations | More than normal: something new every 4 to 5 s in the hook, about 5 a minute after | |
 | A person or job I mention | 3 seconds of B-roll of that person doing it | |
-| An app I name | A clean, designed window of it, not a screenshot | |
-| A website or post I name | The real page, in a browser window, scrolling | |
+| An app I name | The real app rebuilt as it looks (Claude Code with its orange spark, the terminal typing the command), not a generic icon or a screenshot | |
+| A website or post I name | The real page or post, the words I read swept by a highlighter while the rest dims, with source pills top left | |
 
 ## Motion
 
@@ -61,9 +62,10 @@ Two rules I learned the hard way: highlighted words are never dark blue (it disa
 
 | | Mine | Yours |
 |---|---|---|
-| Default | Silence. A sound has to earn its place | |
+| Default | Silence over my face. A sound has to earn its place | |
+| In a stage scene | One small UI sound for every thing that happens on screen: a whoosh as the scene cuts in, a pop as a window lands, a tick per checkbox, a thock when a number lands. Nothing else | |
 | Allowed | A pop when a logo lands, a light click when a cursor clicks, typing only when someone types, a cha-ching at very low volume for money | |
-| Never | A whoosh under text | |
+| Never | A sound under text alone | |
 | Music | Something tense under the hook, then lo-fi, very low, ducked under my voice | |
 
 ## Cuts

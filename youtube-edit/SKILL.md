@@ -1,6 +1,6 @@
 ---
 name: youtube-edit
-description: Edit a YouTube video end to end in Claude Code. Takes a raw camera clip (retakes and all) or a flat cut, cuts it, adds animated overlays, cutaways, stock or AI B-roll, camera moves and the few sounds that earn a place, then renders a tagged 4K MP4 locally with HyperFrames. Use whenever the user drops a video file or an SD-card clip and says "cut this", "edit this", "overlay this", "add animations", "edit this hook", "add B-roll", "render it in 4K", "edit the Tella tutorial", "assemble the video" or "put the segments together", or names a video file to edit. Runs the whole edit unattended by default (each stage self-checked and fixed, every animation, overlay, sound effect and music bed included, then delivered with a report); stops for review only when asked. Covers the cut stage (paper cut, hand cut, tighten, sliver and edge checks, dead-air scan), the storyboard composer and its format library, long-form pacing, camera, sound, Tella screen tutorials, assembly into one master, render checks and delivery.
+description: Edit a YouTube video end to end in Claude Code. Takes a raw camera clip (retakes and all) or a flat cut, cuts it, adds animated overlays, cutaways, stock or AI B-roll, camera moves and the few sounds that earn a place, then renders a tagged 4K MP4 locally with HyperFrames. Use whenever the user drops a video file or an SD-card clip and says "cut this", "edit this", "overlay this", "add animations", "edit this hook", "add B-roll", "render it in 4K", "edit the Tella tutorial", "assemble the video", "put the segments together" or "create the summary of my livestream" (a script recorded in Tella, B-roll cut from the YouTube livestream), or names a video file to edit. Runs the whole edit unattended by default (each stage self-checked and fixed, every animation, overlay, sound effect and music bed included, then delivered with a report); stops for review only when asked. Covers the cut stage (paper cut, hand cut, tighten, sliver and edge checks, dead-air scan), the storyboard composer and its format library, long-form pacing, camera, sound, Tella screen tutorials, assembly into one master, render checks and delivery.
 ---
 
 # YouTube editor
@@ -39,8 +39,10 @@ runs the tests. Check again after updating HyperFrames or moving the skill.
 | Parakeet, the transcriber `"$SK/node_modules/.bin/hyperframes" transcribe --engine parakeet` uses | transcribe a 5 s WAV with `--engine parakeet --json` | `"$SK/node_modules/.bin/hyperframes" models install parakeet` |
 | Google Chrome | snapshots, page captures and headless screenshots run in it: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --screenshot=/tmp/t.png "data:text/html,hi"` writes a PNG | google.com/chrome. A crash with `FATAL ... path_service ... Failed to get the path for 1001` is a macOS permission (the creator fixed it in System Settings → Privacy & Security for the terminal app); meanwhile `npx --yes @puppeteer/browsers@3.3.0 install chrome-headless-shell@stable --path ~/.cache/chrome-headless-shell` and `export HYPERFRAMES_BROWSER_PATH=<its chrome-headless-shell binary>` |
 | API keys (optional) | `.env.local` in the project folder, one `KEY=value` per line, never in chat, never committed | `PEXELS_API_KEY`, `PIXABAY_API_KEY` (stock B-roll); `EPIDEMIC_SOUND_API_KEY` |
-| GSAP | compose.py prints a note when it falls back to the CDN (the first render then needs internet) | optional local copy: `mkdir -p "$SK/assets/vendor" && curl -sL https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js -o "$SK/assets/vendor/gsap.min.js"` |
-| yt-dlp (optional) | `yt-dlp --version` | `brew install yt-dlp` or `pip install yt-dlp` |
+| GSAP | compose.py prints a note when it falls back to the CDN (the first render then needs internet) | optional local copy: `mkdir -p "$SK/assets/vendor" && curl -sL https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js -o "$SK/assets/vendor/gsap.min.js"` |
+| yt-dlp (the livestream summary route; optional otherwise) | `yt-dlp --version` | `brew install yt-dlp` or `pip install yt-dlp` |
+| earshot (stage-scene sounds and the sync check) | `~/motion-lab/earshot/.venv/bin/earshot --help` | `git clone https://github.com/Leonxlnx/earshot ~/motion-lab/earshot`, its own venv, `pip install -e ".[listen,mcp]"` (MIT; the listening models, ~1 GB, download to `~/.cache/earshot` on first use); optional MCP: `claude mcp add earshot --scope local -- ~/motion-lab/earshot/.venv/bin/python -m earshot mcp` |
+| BiRefNet (optional, text behind the head) | `~/motion-lab/BiRefNet/.venv/bin/python -c "import torch"` | `git clone https://github.com/ZhengPeng7/BiRefNet ~/motion-lab/BiRefNet`, its own venv, each requirement with `pip install --only-binary=:all:` (a source build failed), then copy `$SK/assets/birefnet/matte_video.py` into the clone (it loads the repo's own model code, never `trust_remote_code`) |
 
 HyperFrames is pinned: one exact version in `$SK/package.json` and `package-lock.json`, installed with `npm ci`, and
 always called by its path, `"$SK/node_modules/.bin/hyperframes" ...`, so a missing install fails instead of running
@@ -75,6 +77,7 @@ synthetic media and must end with `OK` (the media tests skip themselves without 
 | A tutorial recorded as two files (face + screen) | `sync-tracks.py` → Cut stage on the face file → the screen as full-frame `clip` cutaways; or upload both into Tella |
 | A whole video (hook + intros + sections + tutorials) | `assemble.py` → one 4K master, level-matched, with the chapter list |
 | A Short (9:16) | not the default routine; see "Shorts" |
+| "Create the summary of my livestream" (a script recorded in Tella + the livestream on YouTube) | ask for the script and the stream link, download the stream, `script-align.py` keys the cut and the B-roll, the Tella route at 1x on full screen; see "Livestream summary route" |
 | A channel you want to learn from | `teardown.py`; see "The teardown" |
 
 **Autonomous by default: you point at a video, Claude delivers the finished master.** Nothing stops for your answer.
@@ -114,10 +117,10 @@ file or a screen tutorial runs its own route the same way, gates and finish incl
 | The cut | last take wins; retakes, false starts, stutters, dead air and a hook said twice (keep the stronger one) go; every other sentence stays; drops listed in `DROPPED.md` |
 | End screen | the "watch this next" line lands in the last 5 to 20 s (cut the like/subscribe lines after it) |
 | Overlays | MORE than full density (the creator, 2026-11-24: "lean into the animations, I want more than normal"): something new every 4 to 5 s in the hook, then about 5 a minute (never a stretch over 20 s without one) plus every spoken list, number and key line; a progress tag on every numbered part; shipped formats only (no DRAFT formats: those need your yes), never duplicating text the screen already shows |
-| Diagrams | a **concept illustration** (see "Concept illustrations") for every point made, at least one a minute of body, built without the "propose before building" round; their labels are your words, never invented |
-| Sound effects | the Sound rules (pop on a logo, cha-ching on money, typing on a typed prompt), each one checked audible |
+| Diagrams | a **stage scene** (see "Stage scenes") for every point made, about one every 20 to 40 s of body, more in the hook; a `concept` panel only for a mechanism with no software in it; built without the "propose before building" round; their words are yours, never invented |
+| Sound effects | the Sound rules (pop on a logo, cha-ching on money, typing on a typed prompt); inside a stage scene one UI sound per on-screen event; each one checked audible (`earshot timeline`) |
 | Music | a random hook track from `videos/_shared/music/hook/` under the hook (quieter, rising to its end), crossfading into a random lo-fi track from `videos/_shared/music/lofi/`, both ducked under the voice; plus a no-music twin |
-| B-roll | the stock route (Pexels/Pixabay): at least one shot in EVERY minute of the video (the creator, 2026-11-25: "we should also have one b-roll per minute"), 2 to 3 s each, on a named person, job, place or concrete thing said in that minute (a camera, an upload screen, a credit card, a calendar); never over a Tella zoom or a concept illustration; AI B-roll never (it costs credits) |
+| B-roll | the stock route (Pexels/Pixabay): at least one shot in EVERY minute of the video (the creator, 2026-11-25: "we should also have one b-roll per minute"), 2 to 3 s each, on a named person, job, place or concrete thing said in that minute (a camera, an upload screen, a credit card, a calendar); never over a Tella zoom, a stage scene or a concept illustration; AI B-roll never (it costs credits) |
 | Person photos, private screens, anything only you have | skip the beat, log it in REPORT.md |
 | Chapters | one per section from the chapter tags, first at 0:00, each at least 10 s |
 
@@ -132,11 +135,13 @@ then the safe option: keep the word, drop the overlay, leave the cut out) and lo
   `input-video.mp4` is only newer; never re-transcribe 17 minutes to clear the date); `layout-check.py` 0 findings; `hyperframes check` 0 errors; `gap-scan.py` / the density rule met; the hook
   gate; storyboard duration = the input video's; then `snap-beats.py` and Claude reads `snaps/sheet.png` frame by frame
   (a card on the face, text on a busy or white background, overlap, a mid-animation frame that looks wrong, the page's
-  own text repeated) and fixes what it sees. A changed format gets the seek-back check.
+  own text repeated) and fixes what it sees. A changed format gets the seek-back check. Every stage scene's brief line
+  is in REPORT.md and each scene is snapshotted at its finished state.
 - **Gate C, the master** (before delivery): patch alignment proven by frame-number PSNR; `verify-render.py` PASS on
   both masters (`--min-mbps 5` on a Tella export); loudness -14 LUFS (±0.5) with true peak at or under -1 dB; chapters embedded and listed; every sound
   effect audible where planned; the music bed at its measured level (finish-master's `OK bed hook / body` lines, 21.2 / 19.2 dB under the voice with a hook track); a word-audit of the final master against the export (every
-  difference settled by one-piece transcription); `cutaway-check.py` 0 FAIL (every clip and site cutaway covers the frame);
+  difference settled by one-piece transcription); `cutaway-check.py` 0 FAIL (every clip and site cutaway covers the frame); every stage-scene sound OK in
+  `earshot timeline` (`--cues` from `public/sfx-cues.json`, onset within 40 ms, no CHECK or NO HIT);
   the render sheet read, plus one frame from the middle of every cutaway window seen by eye.
 
 **Done means all of it:** the cut, layouts and zooms (Tella), overlays and chapter tags, sound effects, music bed and
@@ -147,7 +152,7 @@ no-music twin, B-roll, chapters, loudness, every gate green, delivered to `~/Mov
 **`REPORT.md`:** what was done, each default taken on your behalf, every gate's result (with the fix rounds), anything
 skipped and why, and three to five timestamps worth your look first.
 
-**Never stops for:** a question (take the default, log it); a long render or export (run it in the background and wait
+**Never stops for:** a question (take the default, log it; the one exception is the livestream summary route's opening ask for the script and the stream link); a long render or export (run it in the background and wait
 on it); a blocked item, such as a missing key, a failed download or an export that keeps failing after three tries
 (skip it, log it, finish everything else). Run the session with permissions that do not prompt, or the run waits on a
 dialog nobody sees.
@@ -172,7 +177,7 @@ dialog nobody sees.
 | `paper-cut.py` | what to remove from a raw take: restarts, "cut that", retakes (keeps the last), false starts, long pauses | `--transcript --duration --out-dir --speech`; writes `cut-list.json` + `PAPER-CUT.md` |
 | `hand-cut.py` | rebuilds `cut-list.json` from the lines you keep | `--keep A-B` (starts of the first and last kept word; `A-B!` keeps it whole) `--transcript --speech --duration --out-dir` |
 | `tighten-cut.py` | trims lead-ins, tails and inner pauses by the sound | `--audio --cut-list --out [--lead 0.07] [--tail 0.11] [--maxgap 0.30]` |
-| `sliver.py` | what edge-audit lets through: breath-only segments, heads carrying a dropped word's decay, tails leaking the next onset, edges under 40 ms | `--cut-list --audio [--fix]` |
+| `sliver.py` | what edge-audit lets through: breath-only segments, heads carrying a dropped word's decay, tails leaking the next onset, edges under 40 ms; widening stops at the neighbour, inverted segments are dropped, and it refuses (exit 1) to write a cut with no speech left: a quiet recording wants a lower `--threshold` (give edge-audit the same value) | `--cut-list --audio [--fix] [--threshold 300]` |
 | `edge-audit.py` | every cut edge checked by the audio: starts or ends mid-sound, restart fragments | `--audio --cut-list --transcript [--keeps FILE] [--fix] [--threshold 300]` |
 | `apply-cut.py` | one frame-accurate re-encode into `public/input-video.mp4` + `cut-map.json` (every jump cut) | `--input --cut-list --out [--fps 30] [--crf 16]` |
 | `dead-air.py` | every pause in the flat cut over 0.40 s after a sentence end (0.45 s elsewhere), by the audio; `--opens-video` keeps and checks the 0.5 s lead-in | `W [--plan] [--keep T] [--max 0.45] [--max-sentence 0.40] [--target 0.30] [--opens-video]` |
@@ -204,6 +209,7 @@ dialog nobody sees.
 | `tella-timeline.py` | a cut Tella clip's sentences on the playback timeline, with clicks and screen activity | `--clip-dir --cuts-json --key [--tella-words] [--clicks] [--activity]` |
 | `tella-map-cuts.py` | a cut list made on a Tella EXPORT → each clip's full `update_clip` cuts, mapped through its existing cuts (kept slivers under 80 ms cut) | `--cut-list --timeline --out [--sliver 80]` |
 | `screen-activity.py` | how much a screen recording changes over time (`activity.json`) | `--video --out [--fps 2]` |
+| `script-align.py` | the livestream-summary key: a script's scenes, spoken paragraphs and bracketed cues matched to the recording's words (last take wins); each cue's window and its livestream clips at 1x; unscripted runs as cut candidates; broll-conform commands | `--script --transcript --out [--md] [--stream] [--lead 0.25] [--min-unscripted 3]` |
 | `teardown.py` | measures any video; counts a storyboard exactly; compares reports | `--video` / `--storyboard` / `--compare`, `--out [--transcript] [--every 2]` |
 
 `formats/claude_chat.py` is the AI chat window (format 13b).
@@ -219,7 +225,7 @@ python3 "$SK/scripts/paper-cut.py" --transcript "$W/transcript-raw.json" --durat
 python3 "$SK/scripts/dropped-runs.py" --transcript "$W/transcript-raw.json" --cut-list "$W/cut-list.json" --out "$W/DROPPED.md"
 #   read PAPER-CUT.md AND DROPPED.md; fix misreads with hand-cut.py (it rewrites cut-list.json)
 python3 "$SK/scripts/tighten-cut.py" --audio "$W/audio-raw.wav" --cut-list "$W/cut-list.json" --out "$W/cut-list.json"
-python3 "$SK/scripts/sliver.py" --cut-list "$W/cut-list.json" --audio "$W/audio-raw.wav" --fix
+python3 "$SK/scripts/sliver.py" --cut-list "$W/cut-list.json" --audio "$W/audio-raw.wav" --fix   # exit 1 = quiet clip: lower --threshold
 python3 "$SK/scripts/edge-audit.py" --audio "$W/audio-raw.wav" --cut-list "$W/cut-list.json" --transcript "$W/transcript-raw.json" --fix
 python3 "$SK/scripts/edge-audit.py" --audio "$W/audio-raw.wav" --cut-list "$W/cut-list.json" --transcript "$W/transcript-raw.json"  # 0 issues
 python3 "$SK/scripts/tail-audit.py" --audio "$W/audio-raw.wav" --cut-list "$W/cut-list.json" --transcript "$W/transcript-raw.json" --fix --report "$W/TAILS.md"
@@ -249,7 +255,9 @@ check on the cut list costs a few minutes of audio (the early mode builds the cu
 **paper-cut.py** keeps the **last take** of every line, cuts restarts inside a sentence from the audio, drops other takes
 of the same beat, honours "cut that / scratch that / let me redo / start over / take two" (the marker and the sentence
 before it go), drops short false starts and trims long pauses. A later take that only adds a leading filler ("So, ...")
-loses to the clean earlier take.
+loses to the clean earlier take. A removed sentence said in the same breath as the kept line before it is cut from the
+audio too: kept audio ends 0.025 s before the first removed word (not at the end of the shared speech chunk), the next
+kept line starts no earlier than the last removed word's end, and near segments are never joined across removed words.
 
 **Where it misreads (fix with hand-cut.py):** a list read as restarts ("candles, soap, t-shirts"); a spoken slate; a
 retake with the wrong number in it; one sentence retaken many times without a pause (Parakeet merges the takes and the
@@ -518,7 +526,8 @@ against, and to hand-build the rest.
 | 40 | Numbered deck | the full-frame opener of each part of a numbered video | `deck` |
 | 41 | Pills around the head | two to six short labels while you stay on camera | `pills` |
 | 42 | Chat (bubbles, window, phone) | a conversation | `chat` |
-| 43 | Concept illustration | a point SHOWN working: mechanism, metaphor, trade-off (see "Concept illustrations") | `concept` |
+| 43 | Concept illustration | a mechanism, metaphor or trade-off with no software in it, as line art (see "Stage scenes", the end) | `concept` |
+| 44 | Stage scene | **the default explainer**: a full-frame dark stage where glass UI and real software build on the words, one sound per event (see "Stage scenes") | `stage` |
 | - | Check marker* | done and to-do lists: a check draws on each item | `"marker": "check"` on `list`, `bullets`, `popout` |
 | - | Thumbnail grid | your own thumbnails; the cursor clicks one | `grid` |
 | - | Coded scenes | money, catalog, room, plate, profile: B-roll with no stock | `scene` |
@@ -796,59 +805,149 @@ step; duration = last beat + ~8 s; no outcome said, no payoff banner. **Propose 
 format, the step labels, in one short message) in review mode only: a diagram is 30 to 40 s of screen time. In the
 default autonomous run, build it and list it in REPORT.md.
 
-## Concept illustrations (the default explainer)
+## Stage scenes (the default explainer)
 
-The creator's direction (2026-11-25): "the instructions to hyperframes to create illustrations [should] be more elaborate
-and show concepts being discussed", pointing at Alex (a1crew), "Containers vs Sandboxes: Where Should AI Agents Run?"
-(teardown in `videos/_teardown/ref-a1crew/`: about half of the sampled frames are a diagram, a new diagram every 15 to
-20 s, a new element entering about every 5 s). A chip that names a point is not an illustration. Every point gets a
-picture of the idea working.
+The creator's direction (2026-11-25): "follow the style used in this video, notice the fast and many illustrations,
+made with hyperframes, and clicks on each one, sound effects, and realistic images of software, like claude, when
+mentioned", pointing at Christian Peverelli (We Are No Code): `youtube.com/watch?v=_nmeHCVkgzM` (Claude Code's code
+mode) and `youtube.com/watch?v=JgKbqkn-vc0` (ten free repos that make Claude Code a video editor). Teardowns are in
+`videos/_teardown/ref-nmeh/` and `ref-jgkb/`. He cuts 7 to 9 times a minute, about 15 animated bursts a minute, speaking
+at 215 to 232 words a minute. Every idea gets a small scene that builds piece by piece on his words, and every piece
+makes one small sound. His stack is
+video-use (cuts), HyperFrames + GSAP (graphics), Manim (diagrams), earshot (sound), BiRefNet / SAM2 / Depth Anything V2
+Small (cut-outs and depth); ours covers the same ground (see "Tools" below).
 
-- **Draw the mechanism, not the label.** Things the viewer can picture: boxes, a machine, a person at a desk, a
-  screen, a folder tree, a pipe, a cloud, money, a clock, a door. Show what flows to what with wires and arrows, what
-  sits inside what, and what breaks. Examples: "the container shares the host kernel" is a box sitting on a kernel bar
-  with a wire down to the host's folders; "a proxy blocks outbound traffic" is the agent, a gate and a red ✗ on
-  evil.example; "the VSL is the hub" is the VSL in the middle, outcome videos on spokes, and a light running back along
-  each spoke from its end card.
-- **One protagonist per video.** Pick a hero icon that stands for the viewer or the subject (the creator, the agent,
-  "your video") and put it in every illustration, doing the thing. It carries continuity from one diagram to the next.
-- **Say a metaphor, draw it.** When the words carry an image, that image is the illustration: a ticking bomb, a cage,
-  a microwave turning cold to hot, popcorn, desserts and vegetables, a diamond with five facets, a scale for a
-  trade-off, a fork in the road for a choice, a key and lock for access, a shield for safety, a conveyor for a process.
-- **Build it on the words, 3 to 7 steps.** Each element arrives on its own word: a wire draws, a light runs along it,
-  a check ticks, a toggle flips ON to OFF, a meter fills, a counter counts, a ✗ or ✓ stamps, a terminal types the
-  command, a label stamps in. Hold the finished picture 1.5 to 2 s, then out. Never show the finished diagram first.
-- **A different composition each time.** A versus B side by side (with ≠ or VS); a stack of layers; a flow left to right
-  with a moving light; a checklist that ticks; a terminal or log that types; a meter or progress bar; a balance scale; a
-  timeline; before/after; a quote card with its attribution; one big kinetic word for the punchline ("A WEAPON").
-- **The look (house colours, schematic line art).** A dark rounded panel (`rgba(14,16,24,.92)`, a faint 4 px stripe
-  texture, a soft cyan-to-magenta gradient rim), thin 2 to 3 px strokes, labels in DM Sans 700 caps 26 to 34 px
-  (monospace only for code, paths and commands). Cyan = the protagonist and the safe path, amber = money, value and
-  time saved, magenta = the danger or the mistake. The panel floats over the talking head with the face kept in a
-  corner, or takes the full frame for 6 to 12 s; never over a Tella zoom, never on a lesson-page drawing that already
-  shows the same thing.
-- **The `concept` format (43) is the default engine** (`formats/concept.py`, wired into compose.py): a dark panel and one
-  1920x1080 SVG of line art. Element kinds: `box`, `line`, `icon` (the composer's line icons), `wire` (draws, `run` sends a
-  light along it), `text` (`align` start|middle|end), `meter` (climbs and recolours step by step, labelled ticks),
-  `glow` (a fill that warms), `stamp`, `check`, `cross`, `count`, `term` (types), `scale` (a beam that tilts, pans
-  that ride it). Any element takes `at` (its word), `anchor` (the spoken phrase, for the record), `moves` [[dx, dy, t,
-  dur]] and `dim` (t). A builder places every `at` from the transcript; the host's own anchor is the words spoken as it
-  cuts in (else beat-check reads it EARLY). Snapshot every scene at `out - 0.4` with one call
-  (`"$SK/node_modules/.bin/hyperframes" snapshot public --no-end --at t1,t2,...`) and read each finished picture. Traps met building it:
-  CSS `transform-box`/`transform-origin` on an SVG element that GSAP scales doubles the origin (a meter fill grew below
-  its tube): give GSAP `transformOrigin` in the tween and no CSS transform at all; never name an element's text
-  alignment `anchor` (it collided with the spoken anchor and pushed every anchored word off centre).
-- **Also available:** `world` (39) is the engine for systems: nodes (card, pill, orb, hex, stat, text, img) arriving on
-  their words, `links` that draw and `run` a light, `rings`, `window`, `dock`, and a camera that travels between
-  points on one canvas. Metaphor scenes (a scale, a bomb, a microwave) are hand-built in `raw_html` + `raw_js` (GSAP,
-  inline SVG strokes drawn with `stroke-dashoffset`), one container per scene, every element anchored to a word. A new
-  hand-built scene gets the seek-back check (Traps) and a snapshot of its finished state before the render.
-- **Plan them with the transcript.** Before building, list each section's points with one line saying what the
-  picture shows ("the agent box on the host kernel; a red wire to /etc on 'shares the kernel'"). Labels are the
-  creator's own words, never an invented claim or number. Put the list in REPORT.md.
-- **Gate B counts them.** At least one concept illustration per section and one per minute of body; each read on the
-  snapshot sheet at its finished state (every label legible at its zoom, nothing over the face, the protagonist
-  present).
+**The look.**
+- **A full-frame dark stage**: near-black, a teal glow pooled at the bottom, a faint violet at the top. The scene takes the
+  whole frame for 4 to 9 s and then cuts back to the face. It never shares the frame with the face.
+- **Frosted glass UI on it.** The active item glows teal and the rest step back (.35 to .6 opacity). Type is DM Sans,
+  28 px or larger for anything to be read.
+- **Real software, rebuilt as it looks, whenever it is named.** For example: the Claude Code window with its orange
+  spark (#D97757), the Claude chat, a terminal typing the command, an X post, a docs or blog page, a GitHub page with the
+  stars ringed. A named app is never a generic icon. Never a private screen; when Tella has the real screen, use that
+  ("Use Tella, don't recreate").
+- **Skeleton first, then filled.** A list appears as grey placeholder bars, and each bar fills on its word. A recurring
+  progress device ("My top 10, 0 of 10", the "2 of 40" counter) comes back at every item.
+- **The highlighter follows the voice.** On a page or a post, the spoken phrase is swept word by word while the rest of
+  the text dims.
+- **Source pills top left.** On a page or a post: what it is plus the domain ("Anthropic's announcement, Nov 17",
+  "x.com").
+- **The devices:** big numbers, counters, date timelines, scan-line grids of documents, vs cards, keycaps, bar charts,
+  logo tiles, toggles, check rows, progress bars, chat bubbles, and wires with a light running along them.
+- **On the face shots between scenes:** a "••• label" section tag top right (format 9) and a lower caption pill
+  (format 2), never over the face.
+- **Motion:**
+  - The scene cuts in with a 0.3 s blur-and-settle on a whoosh.
+  - Elements rise 18 to 40 px with `power3.out` over 0.35 to 0.55 s.
+  - An optional slow camera push (`cam`) runs across the scene, and it leaves on a 0.28 s blur.
+  - Inside a scene a new element lands every 0.5 to 1.5 s.
+  - Hold the finished picture for at least 0.5 s plus 0.3 s a word of its text (`hyperframes check` line_unread).
+
+**Sound: "one sound when something happens on screen, and nothing else"** (his rule, and ours inside a stage scene).
+- **The kit.** The earshot UI kit lives in `videos/_shared/sfx/ui-<name>.wav`: whoosh, pop, tick, click, toggle, select,
+  key, scan, success, thock, swoosh-out and count, plus `typing.mp3`.
+- **Making a sound.** Make one with `earshot make "<what it is>" --listen` (ranked by ear), then pin the winner with
+  `--sound <id>` (for example `whoosh/fast`, `suck/in`). Keep each under 0.6 s and peak-normalise it to about -1.3 dBFS.
+  The pop was made at -6.7 dBFS and vanished under a stressed syllable.
+- **The default sound for each kind:**
+
+  | Kind | Sound |
+  |---|---|
+  | window, cards, tweet, page, logo, icon, chat, grid, vs, timeline | pop |
+  | rows, checks | tick |
+  | toggle | toggle |
+  | keys | key |
+  | count | count, then thock when it lands |
+  | big | thock |
+  | type | typing, for exactly the typing time |
+  | a glow, a badge, a pick, a highlight | select |
+  | a grid scan | scan |
+  | a wire's running light | swoosh-out (only with `run_sfx`) |
+  | text, pill, progress | silent |
+
+  Copy never gets a sound. An element's `sfx` can name another sound, or be `false` for silence; `"sfx": false` on the
+  beat silences the whole scene.
+- **Volumes** are set in stage.py `SFX_VOL`: whoosh .45, pop .34, tick .26, thock .30, select .20, count .14. At .20
+  the whoosh sat 11 dB under the voice and earshot found nothing.
+- **Spacing.** Cues sit at least 0.12 s apart, so fast ticks thin to every other box.
+- **Wiring.** compose.py writes an `<audio>` tag per cue (tracks 30 to 41) and `public/sfx-cues.json`.
+  `overlay-patches.py --composite` mixes that file into a Tella export, because the patches are picture only.
+- **The check (Gate C):** `earshot timeline master.mp4 --cues "$(python3 -c "import json; print(','.join(str(c['at'])
+  for c in json.load(open('$W/public/sfx-cues.json'))))")" --detail low`. Every cue must read OK, an
+  onset within 40 ms. CHECK or NO HIT means the sound is too quiet or masked by a stressed syllable: raise it, or move
+  the element 0.1 s off the syllable, and check again.
+
+**Briefing a scene (how his prompts read).** Before building, write one line per scene in plain words: what is on the
+stage, and what lands on which word with which sound. For example: "Claude Code window on 'then I can edit'; my
+request pops in on 'edit'; a 'Tella connected' badge lights on 'video'; Claude's reply on 'Tella'; a progress bar
+fills." Then turn each clause into one element with its `at` from the transcript. The words on screen are the creator's
+own, never invented. Put the list in REPORT.md.
+
+**The `stage` format (44)** lives in `formats/stage.py`, wired into compose.py. Its docstring lists every key.
+
+```json
+{"type": "stage", "id": "edit", "in": 13.8, "out": 19.9, "anchor": "then I can edit",
+ "els": [{"k": "window", "id": "cc", "app": "claude-code", "x": 460, "y": 150, "w": 1000, "h": 700, "at": 13.95,
+          "badge": {"text": "Tella connected", "at": 16.2}},
+         {"k": "chat", "id": "msgs", "x": 480, "y": 300, "w": 960,
+          "msgs": [{"who": "user", "text": "Edit my latest video on Tella", "at": 14.85},
+                   {"who": "ai", "text": "Editing your video on Tella with AI", "at": 17.15, "h": 80}]},
+         {"k": "progress", "id": "pr", "x": 530, "y": 760, "w": 860, "at": 15.6, "label": "Editing in Tella",
+          "steps": [[0.4, 16.2, 1.0], [1.0, 18.3, 0.8]]}]}
+```
+
+- **Scene keys:** `src` and `domain` (the source pills), `cam` [[scale, x, y, at, dur]] (a push across the scene),
+  `sfx` and `enter_sfx` (false silences the scene or its whoosh).
+- **Element kinds:**
+  - **Software:** `window` (claude-code, claude, terminal, browser, plain; with a badge), `chat`, `type`, `tweet`,
+    `page` (light or dark, with marks and scroll).
+  - **Lists:** `rows` (skeleton to filled, numbered, the active row glowing), `cards`, `checks`, `toggle`.
+  - **Numbers:** `count`, `big`, `bars`, `timeline`, `grid` (scan, pick, values), `vs`, `keys`.
+  - **Parts:** `logo`, `icon` (`"name": "claude"` draws the spark), `wire` (`run` sends a light), `pill`, `text` (words
+    rise in with a blur), `progress`.
+- **Keys any element takes:** `out`, `dim`, `glow`, `moves`, `anchor` (its spoken phrase, checked by beat-check) and
+  `sfx`.
+- **Anchors.** The beat's own anchor is the words spoken as it cuts in. The first element lands 0.15 s or more after
+  `in`, so the whoosh and the pop stay apart.
+- **Building and checking one:**
+  - Run `beat-check.py`, then `hyperframes check`. Mark chrome text (title bars, URLs, handles, kickers, tile labels)
+    `data-layout-ignore`; stage.py already does.
+  - Snapshot every scene with one call, `"$SK/node_modules/.bin/hyperframes" snapshot public --no-end --at t1,t2,...`
+    (a repeated `--at` keeps only the last), at an early build moment and at `out - 0.4`. Read each picture.
+- **Traps met building it:**
+  - GSAP 3 has no `className` tweens; use `attr: { class: ... }`.
+  - A hidden element revealed by a `fromTo` needs `opacity` in its destination (HyperFrames StaticGuard).
+  - An icon tile needs `w` and `h` equal to its size, or its label centres on nothing.
+  - Two stage scenes count as the same device when their lead element kind matches (compose's variety check).
+
+**Tools.**
+- **GSAP plugins.** For a hand-built scene, read the `gsap-timeline` and `gsap-plugins` skills first. The plugins are
+  free and vendored in `assets/vendor/`: SplitText, DrawSVGPlugin, MorphSVGPlugin, MotionPathPlugin, Flip,
+  ScrambleTextPlugin and CustomEase. Put `"gsap_plugins": ["SplitText", ...]` in the storyboard and compose stages
+  and registers them for `raw_js`.
+- **Text behind the head\* (BiRefNet; not yet in a delivery).** Only on a full-frame face shot (a camera-only Tella
+  layout or a raw clip), never over the lesson page.
+  1. Run `~/motion-lab/BiRefNet/.venv/bin/python ~/motion-lab/BiRefNet/matte_video.py --in face.mp4 --start T --dur D
+     --out W/matte --crop W:H:X:Y`. On Apple's GPU it takes about 1.4 s a frame.
+  2. It writes `matte.mp4`, `cutout.webm` (VP9 with alpha) and `check.png`; look at `check.png` first.
+  3. Layer, from the back: the video, then the big title, then `cutout.webm` at the same place and time, plus a thin
+     teal rim light. This is hand-built in `raw_html`.
+- **earshot** is the project skill: `make` for sounds, `timeline` for sync, `describe` for what a sound is. Don't claim
+  to have heard a sound without one of these.
+
+**Gate B counts them.**
+- At least one stage scene per section and about one every 20 to 40 s of body, more in the hook. Each is read on the
+  snapshot sheet at its finished state: every label legible, nothing cut off, the named software recognisable.
+- Never two scenes back to back with the same lead kind.
+
+**Also available: the `concept` format (43), schematic line art in a dark panel** (`formats/concept.py`).
+- **When:** a mechanism, a metaphor or a trade-off with no software in it, such as a scale, a microwave going cold to
+  hot, or a kernel under a box.
+- **Element kinds:** box, line, icon, wire, text, meter, glow, stamp, check, cross, count, term, scale.
+- **Its rules:** draw the mechanism, not the label; one protagonist icon through the video; build it on the words in
+  3 to 7 steps.
+- **Trap:** never give an SVG element that GSAP scales a CSS `transform-origin`; pass `transformOrigin` in the tween.
+- **Systems:** `world` (39) is the engine for systems you walk through.
 
 ## Read the footage, not just the transcript
 
@@ -868,7 +967,7 @@ picture of the idea working.
    head" file once turned out to be a lesson page scrolling beside a camera card, with a drawing for every point (beach
    story, premium-offer quadrant, four parts, the 300K handshake): nine of fifteen approved diagrams would have repeated
    the page. On such a recording do not draw the page's diagrams again; illustrate what the page does NOT show (the
-   mechanism, the consequence, the before/after, the metaphor you say aloud; see "Concept illustrations") and keep the
+   mechanism, the consequence, the before/after, the metaphor you say aloud; see "Stage scenes") and keep the
    overlay density: the creator's note
    on the first cut (13 overlays in 17 minutes) was "I like the animations, there are just way too few of them". The
    hook gets one every 5 to 6 s; the body at least one a minute plus every spoken list and key line (pills, chips,
@@ -885,7 +984,7 @@ picture of the idea working.
   never below luma 90); retire a finished prop to 0, not 0.3. About 20 on-screen words per section, no sentences;
   everything reads in under 2 seconds.
 - **Pacing:** no stretch without an overlay or a camera move over 15 s in the first 90 s, 20 s after, 30 s ever
-  (`gap-scan.py`); about 7 to 9 overlays per 90 s plus a concept illustration about every minute (the creator wants more
+  (`gap-scan.py`); about 7 to 9 overlays per 90 s plus a stage scene every 20 to 40 s (the creator wants more
   than normal). One card across a topic span (an item building midway)
   beats five flashes. Enter 0.15 to 0.25 s ahead of the anchor word; never divide a section evenly.
 - **One gesture, not two moves.** Two moves in a row on one subject read as a glitch: merge them into one move with one
@@ -960,6 +1059,11 @@ picture of the idea working.
 
 **Silence is the default. A sound has to earn its place:** what on screen makes this noise? If nothing would physically
 make a sound, there is no sound. One or two per hook (eight in a 38 s hook was "way too busy").
+
+**Stage scenes are the exception, by the creator's choice (2026-11-25).** Inside a stage scene every on-screen event
+makes one small UI sound from the earshot kit: the whoosh as the scene cuts in, a pop as a window lands, a tick per
+checkbox. Copy still never gets one. compose.py places them; the rules and volumes are in "Stage scenes". The table below
+is for everything outside a stage scene.
 
 | Sound | Allowed on | Volume | Never on |
 |---|---|---|---|
@@ -1447,6 +1551,80 @@ fullscreen` sections by the full-face rule, where the graphics live. A step tag 
 **Two-file tutorials:** `sync-tracks.py --a <face> --b <screen> --write-aligned "$W/aligned"`, the Cut stage on the face
 file, the screen as `clip` cutaways. `screen-activity.py` shows where a recording goes still (full-face candidates);
 `tella-timeline.py` lines sentences up with clicks and activity.
+
+## Livestream summary route ("create the summary of my livestream")
+
+The creator's direction (2026-12-02). **"Edit my recent video in Tella" is unchanged: the normal Tella route.** This route
+runs only when the creator asks for the summary of a livestream ("create the summary of my livestream", "edit my
+livestream summary", "the promo for Night School N").
+
+**What it is.** A short video, usually about 5 minutes, that points to a full YouTube livestream:
+- **The script.** It usually comes from the `livestream-promo-script` skill: H3 scenes, with spoken paragraphs and
+  bracketed on-screen cues, each cue giving its livestream time (`Source: 18:55–19:50`).
+- **The recording.** The creator records that script in Tella; it is their latest Tella video.
+- **The B-roll is the livestream itself**: the cues name the stretches to cut out and show on each scene.
+
+The full edit still runs: the cut (gaps, mistakes, retakes), timing, overlays, stage scenes, heavy animation, chapter
+tags, sounds, music, finish and gates. Only two things change: the B-roll comes from the livestream, and the script is
+the key to the edit.
+
+1. **Ask first, once.** This is the one question the autonomous run asks before it starts.
+   - Ask for whatever the creator hasn't given yet: a copy of the script (a pasted script, a file, or a Claude Docs
+     link: read the doc), and the livestream's YouTube link.
+   - Ask both in one message, then run unattended as usual.
+   - When the script names its stream ("Night School Session 1"), still confirm the link rather than guess it.
+2. **Find the recording.**
+   - Take the latest recorded Tella video (`list_videos`, newest first).
+   - Prove it is the one: its transcript must match the script, with most scripted paragraphs found by
+     `script-align.py`. If it doesn't match, search the next few videos and say which one was used.
+   - `duplicate_video`, and work only on the copy (as always).
+3. **Download the livestream** (the creator's own stream) once, kept in `$W/livestream/`:
+
+   ```bash
+   yt-dlp -f "bv*[height<=2160]+ba/b" --merge-output-format mp4 -o "$W/livestream/stream.%(ext)s" "<link>"
+   ```
+
+   - Never re-download.
+   - If the download fails (private, still processing, members-only), log it and stop the B-roll part only. Finish the
+     rest, with the recording full screen.
+4. **Cut the recording with the script as the key** (Gate A as always).
+   - Run `script-align.py --script script.md --transcript W/transcript.json --out W/script-map.json --md W/SCRIPT-MAP.md`
+     on the 1080p export's transcript.
+   - Its "Unscripted" list is the cut candidates: false starts, retakes, asides. The last take of a scripted line wins
+     (the script picks it), and its LOW lines are scripted words the recording lacks (read them; never invent them).
+   - A deliberate ad-lib that adds to the script stays.
+   - Every other cut rule and audit is unchanged.
+5. **Tella: full screen, recorded pace.**
+   - Every clip is in the full-screen layout: the recording fills the frame, with no picture-in-picture card.
+   - **No speed-up.** Never `export_video` `speed` and never `playbackRate`; this route keeps the recorded pace (1x),
+     unlike the 1.1x final the normal Tella route can use.
+   - Export in 4K at 30 fps, then transcribe the export.
+6. **Map the script onto the export.** Re-run `script-align.py` on the export's transcript, which gives every scene's
+   and every cue's time in the export.
+   - Each footage cue becomes clips at 1x inside its window, which runs from the first word after the cue to the next
+     picture cue.
+   - A range longer than its words keeps its first part (TRIMMED). Read its 3-frame sheet and move `media_start` to the
+     action the cue names; the script's times come from 15 s caption segments.
+   - A range shorter than its words hands back to the recording.
+   - Under 1.5 s is never shown alone.
+   - A face-cam cue stays on the recording, with each named cutaway on the words that match its label (up to 4 s).
+   - An `On-screen text` cue becomes an overlay card with exactly that text, on its words.
+   - Use an `Alternate` only when the main range fails the frame check.
+7. **Conform and check every clip.**
+   - Run the printed commands, `broll-conform.py --in $W/livestream/stream.mp4 --start <s> --dur <d> --out
+     $W/public/broll/lsN.mp4`. Add `--4k` only for a 4K stream.
+   - Read each sheet before using the clip: the shot the cue describes; no private data (keys, emails, tokens: blur it
+     with `--vf` or use the alternate); readable after scaling.
+   - Each clip goes in as a `clip` beat with the planned in and out, anchored to the first words of its paragraph.
+     The stream's audio is never used; the voice is the recording's.
+8. **Then the normal overlay pass, around the footage.**
+   - Stage scenes, lines, chapter tags (one per script scene) and sounds go on the recording's full-screen stretches.
+   - Over a livestream clip, at most a lower line or a tag, never covering the stream's own text.
+   - The stock B-roll route is off: the livestream is the B-roll, and the per-minute B-roll rule is met by the
+     script's cues.
+   - Then `overlay-patches.py`, `finish-master.py` and the gates.
+   - REPORT.md lists the script, the stream link, which Tella video was used, every clip (cue, stream range, where it
+     landed, any trim), and the unscripted lines cut or kept.
 
 ## Assembly (one master)
 
