@@ -154,7 +154,7 @@ class TellaPullSource(unittest.TestCase):
         out = os.path.join(d, "out.mp4")
         r = run("tella-pull-source.py", "--url", "http://127.0.0.1:%d/master.m3u8?sig=abc" % srv.server_address[1], "--out", out)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("refusing non-http(s) URL", r.stderr)
+        self.assertIn("refusing", r.stderr)            # the Tella allowlist refuses the local http master first
         self.assertFalse(os.path.exists(out))
 
     def test_refuses_a_local_master_url(self):
@@ -163,7 +163,8 @@ class TellaPullSource(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0); self.assertIn("refusing", r.stderr)
 
     def test_refuses_a_redirect_to_ftp(self):
-        # urllib's default redirect handler follows http -> ftp:// redirects, which would get past get()'s scheme check
+        # urllib's default redirect handler follows http -> ftp:// redirects, which would get past get()'s scheme check.
+        # The Tella allowlist now refuses this local http master first; test_security covers a Tella -> ftp:// redirect.
         import http.server, threading
         d = scratch(self)
         class Redirect(http.server.BaseHTTPRequestHandler):
@@ -176,7 +177,7 @@ class TellaPullSource(unittest.TestCase):
         out = os.path.join(d, "out.mp4")
         r = run("tella-pull-source.py", "--url", "http://127.0.0.1:%d/master.m3u8?sig=abc" % srv.server_address[1], "--out", out)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("refusing redirect to non-http(s) URL", r.stderr)
+        self.assertIn("refusing", r.stderr)
         self.assertFalse(os.path.exists(out))
 
 

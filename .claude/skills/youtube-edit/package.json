@@ -1,0 +1,9 @@
+{
+  "name": "youtube-edit-skill",
+  "private": true,
+  "description": "Pins the HyperFrames CLI the youtube-edit skill runs. Install with `npm ci` in this folder; call it with `npx --no-install --prefix \"$SK\" hyperframes ...`. Bump on purpose, after reading the changelog.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "hyperframes": "0.9.65"
+  }
+}

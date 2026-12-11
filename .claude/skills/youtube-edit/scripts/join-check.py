@@ -14,6 +14,23 @@ short audio.
 """
 import argparse, json, os, subprocess, sys, tempfile
 
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def hf(*args):
+    """The pinned HyperFrames CLI (package.json + lockfile in the skill folder, installed with `npm ci` there). --prefix
+    finds it from any working folder; without that install npx would quietly run whatever version sits in its cache."""
+    if not os.path.exists(os.path.join(SKILL, "node_modules", ".bin", "hyperframes")):
+        sys.exit("pinned HyperFrames is not installed: run `npm ci` in %s" % SKILL)
+    with open(os.path.join(SKILL, "package.json")) as f:
+        pin = json.load(f)["dependencies"]["hyperframes"]
+    with open(os.path.join(SKILL, "node_modules", "hyperframes", "package.json")) as f:
+        got = json.load(f).get("version")
+    if got != pin:     # a pin bumped (or an install copied in) without `npm ci` would still run the old copy
+        sys.exit("HyperFrames %s is installed but %s is pinned: run `npm ci` in %s" % (got, pin, SKILL))
+    return ["npx", "--no-install", "--prefix", SKILL, "hyperframes", *args]
+
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--cut-list", required=True); ap.add_argument("--audio", required=True)
 ap.add_argument("--t0", type=float, required=True); ap.add_argument("--t1", type=float, required=True)
@@ -36,7 +53,7 @@ for i, (s, e) in enumerate(K):
     parts.append(p)
 open(os.path.join(d, "list.txt"), "w").write("".join("file '%s'\n" % p for p in parts))
 subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", os.path.join(d, "list.txt"), os.path.join(d, "j.wav")], check=True)
-subprocess.run(["npx", "hyperframes", "transcribe", os.path.join(d, "j.wav"), "-d", d, "--engine", "parakeet", "--json"],
+subprocess.run(hf("transcribe", os.path.join(d, "j.wav"), "-d", d, "--engine", "parakeet", "--json"),
                capture_output=True)
 tp = os.path.join(d, "transcript.json")
 if not os.path.exists(tp):
