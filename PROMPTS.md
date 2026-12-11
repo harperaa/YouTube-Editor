@@ -39,6 +39,20 @@ B-roll and music, checks every stage itself and fixes what fails, and delivers t
 it did and what it decided for you. Nothing stops for your answer. To look at the cut and the plan before it renders,
 add "review mode".
 
+## Turn a livestream into a short summary video
+
+First write the script (the `livestream-promo-script` skill makes one, with the stream's timestamps in brackets), then
+record it in Tella. Then:
+
+> Create the summary of my livestream.
+
+It asks for the script and the livestream's YouTube link if you haven't given them, then runs on its own:
+- downloads the stream;
+- cuts your Tella recording using the script as the key (mistakes and retakes out, your pace kept, no speed-up);
+- shows the stream's moments as B-roll exactly where the script's brackets put them, and your recording full screen
+  everywhere else;
+- adds all the usual animations, sounds and music.
+
 ## Give notes
 
 Watch the whole thing first, then go through it with timestamps. Plain words work:

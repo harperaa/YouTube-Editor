@@ -18,7 +18,8 @@ WHAT = {"line": lambda b: "lower line (%s%s)" % (b.get("color", "cyan"), ", shim
         "logo": lambda b: "logo card + pop", "list": lambda b: "glass list card", "bullets": lambda b: "pushed-over bullets",
         "chip": lambda b: "punchline chip", "vignette": lambda b: "vignette + grain (deadpan)", "pointer": lambda b: "description pointer",
         "site": lambda b: "full-screen site cutaway (%s)" % b.get("domain", ""), "grid": lambda b: "thumbnail grid + cursor click",
-        "scene": lambda b: "animated scene: %s" % b.get("kind", "")}
+        "scene": lambda b: "animated scene: %s" % b.get("kind", ""),
+        "stage": lambda b: "stage scene (%d elements)" % len(b.get("els", [])), "clip": lambda b: "cutaway clip"}
 def item_label(i):
     # items come as [text, t, ...], ["img/logo.svg", "Label", t] (dock) or {"text"|"label"|"value": ...} (pills, stats)
     if isinstance(i, dict):
@@ -33,6 +34,8 @@ def item_label(i):
 
 
 def text_of(b):
+    if b.get("type") == "stage": return b.get("brief") or b.get("anchor") or ""     # the scene's brief line
+    if b.get("type") == "clip": return os.path.basename(b.get("src", "")) + ((" · " + b["anchor"]) if b.get("anchor") else "")
     if b.get("text"): return b["text"]
     if b.get("label"): return b["label"]
     if b.get("items"): return ((b.get("eyebrow") + ": ") if b.get("eyebrow") else "") + ", ".join(item_label(i) for i in b["items"])
