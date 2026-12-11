@@ -144,7 +144,7 @@ for f in fonts:
 # GSAP: a local copy when one exists (renders work offline): the skill's assets/vendor/gsap.min.js, else the copy bundled
 # with the HyperFrames talking-head-recut skill (installed in the project or the home folder). Otherwise the page loads
 # the CDN build the HyperFrames docs use.
-GSAP_CDN = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"
+GSAP_CDN = "https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"
 for cand in [os.path.join(SKILL, "assets", "vendor", "gsap.min.js")] + [
         os.path.join(base, hidden, "skills", "talking-head-recut", "assets", "vendor", "gsap.min.js")
         for base in (ROOT, os.getcwd(), os.path.expanduser("~")) for hidden in (".agents", ".claude")]:
@@ -156,7 +156,7 @@ if GSAP_SRC == GSAP_CDN:
     print("note: no local gsap.min.js, the page loads GSAP from %s (drop a copy in %s to render offline)"
           % (GSAP_CDN, os.path.join(SKILL, "assets", "vendor")))
 # GSAP plugins a hand-built scene asks for ("gsap_plugins": ["SplitText", "DrawSVGPlugin", ...]): staged from
-# assets/vendor/<name>.min.js (GSAP 3.14.2, all free) and registered before the timeline is built.
+# assets/vendor/<name>.min.js (GSAP 3.15.1, all free) and registered before the timeline is built.
 GSAP_PLUGINS = ("SplitText", "DrawSVGPlugin", "MorphSVGPlugin", "MotionPathPlugin", "Flip", "ScrambleTextPlugin", "CustomEase")
 _plug_tags = []
 for _pn in S.get("gsap_plugins") or []:
@@ -167,7 +167,7 @@ for _pn in S.get("gsap_plugins") or []:
         stage(_pf, os.path.join(OUT, "vendor", _pn + ".min.js"))
         _plug_tags.append('    <script src="vendor/%s.min.js"></script>' % _pn)
     else:
-        _plug_tags.append('    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/%s.min.js"></script>' % _pn)
+        _plug_tags.append('    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/%s.min.js"></script>' % _pn)
         print("note: no local %s.min.js, the page loads it from the CDN" % _pn)
 GSAP_TAGS = '<script src="%s"></script>' % GSAP_SRC
 if _plug_tags:
